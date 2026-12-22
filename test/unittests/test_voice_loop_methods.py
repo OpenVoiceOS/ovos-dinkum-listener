@@ -590,6 +590,30 @@ class TestAfterCmdTransformerAudio(unittest.TestCase):
             loop.stt.transcribe.call_args[0][0], b"isolated utterance"
         )
 
+    def test_transformed_audio_reaches_fallback_stt(self):
+        """When the primary STT returns nothing, the fallback STT transcribes
+        the audio modified by the transformer chain."""
+        from ovos_dinkum_listener.voice_loop.voice_loop import ListeningMode
+
+        fallback = Mock()
+        fallback.transcribe.return_value = [("fallback text", 0.8)]
+        loop = _make_loop(fallback_stt=fallback)
+        loop.listen_mode = ListeningMode.WAKEWORD
+        loop.stt.transcribe.return_value = []
+        loop.stt_audio_bytes = b"raw utterance"
+        loop.stt_chunks = deque()
+        loop.transformers.transform.return_value = (b"isolated utterance", {})
+        loop.text_callback = Mock()
+
+        loop._after_cmd(b"trailing chunk")
+
+        fallback.transcribe.assert_called_once_with(
+            b"isolated utterance", lang=loop.stt.lang
+        )
+        self.assertEqual(
+            loop.text_callback.call_args[0][0], [("fallback text", 0.8)]
+        )
+
     def test_unchanged_audio_reads_stt_buffer(self):
         """When transformers do not modify the audio, STT reads its own buffer."""
         from ovos_dinkum_listener.voice_loop.voice_loop import ListeningMode
