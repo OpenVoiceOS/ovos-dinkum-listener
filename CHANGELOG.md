@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.4a1](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.11.4a1) (2026-12-22)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.11.3a1...0.11.4a1)
+
+**Merged pull requests:**
+
+- fix: audio transformers could not modify the audio sent to STT [\#276](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/276) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.11.3a1](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.11.3a1) (2026-10-24)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.11.2a1...0.11.3a1)
@@ -342,17 +350,9 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.4.0a1...0.4.0)
 
-**Merged pull requests:**
-
-- Release 0.4.0a1 [\#173](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/173) ([github-actions[bot]](https://github.com/apps/github-actions))
-
 ## [0.4.0a1](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.4.0a1) (2025-04-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.3.8...0.4.0a1)
-
-**Merged pull requests:**
-
-- feat: support multiple sounds [\#172](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/172) ([mikejgray](https://github.com/mikejgray))
 
 ## [0.3.8](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.3.8) (2025-04-02)
 
