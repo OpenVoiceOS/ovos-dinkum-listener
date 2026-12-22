@@ -189,10 +189,15 @@ The voice loop interfaces with STT through three method calls:
 |---|---|---|
 | `_detect_ww()` - `voice_loop.py:567` | WW detected | `stt.stream_start()` |
 | `_before_cmd()` / `_in_cmd()` | BEFORE_COMMAND / IN_COMMAND | `stt.stream_data(chunk)` |
-| `_after_cmd()` via `_get_tx()` | AFTER_COMMAND | `stt.transcribe(lang=lang)` |
+| `_after_cmd()` via `_get_tx()` | AFTER_COMMAND | `stt.transcribe(audio, lang=lang)` |
 
-When `remove_silence: true` and the STT is a `FakeStreamingSTT`, the loop also:
-- Reads and trims `stt.stream.buffer` directly via `_vad_remove_silence()` - `voice_loop.py:810`
+`audio` depends on what happened to the recorded utterance after the command ended - `voice_loop.py:963`:
+- **Unchanged audio:** `audio` is `None`, and `FakeStreamingSTT` reads the audio streamed to `stt.stream.buffer`.
+- **Audio changed by a transformer plugin or by silence removal:** `audio` is the changed utterance, and `FakeStreamingSTT` transcribes those bytes. The buffer is not read or modified.
+
+The fallback STT gets the same `audio` value. A streaming STT plugin that uses the default `StreamingSTT.transcribe()` ignores `audio` and returns the result of its own stream.
+
+When `remove_silence: true` and the primary STT is a `FakeStreamingSTT`, `_vad_remove_silence(audio)` trims the utterance and returns the trimmed audio - `voice_loop.py:913`.
 
 ---
 

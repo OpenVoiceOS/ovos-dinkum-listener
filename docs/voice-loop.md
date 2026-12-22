@@ -221,25 +221,25 @@ In `BEFORE_COMMAND` state. Streams every chunk from `stt_chunks` into `stt.strea
 
 In `IN_COMMAND` state. Feeds `transformers.feed_speech()`. Streams audio to `stt.stream_data()`. Checks VAD: on `silence_seconds` of silence → `AFTER_COMMAND`. If `timeout_seconds_left` reaches zero → `AFTER_COMMAND`.
 
-### `DinkumVoiceLoop._after_cmd(chunk)` - `voice_loop.py:818`
+### `DinkumVoiceLoop._after_cmd(chunk)` - `voice_loop.py:946`
 
-In `AFTER_COMMAND` state. Sequence:
-1. `transformers.transform(chunk)` → `(chunk, stt_context)` - `voice_loop.py:827`
-2. If `isinstance(stt, FakeStreamingSTT) and remove_silence` → `_vad_remove_silence()` - `voice_loop.py:828`
-3. `_get_tx(stt_context)` → `(utts, stt_context)` - `voice_loop.py:831`
-4. `stt_audio_callback(stt_audio_bytes, stt_context)` - `voice_loop.py:838`
-5. `record_end_callback()` - `voice_loop.py:843`
-6. `text_callback(utts, stt_context)` - `voice_loop.py:848`
-7. Transition to `DETECT_WAKEWORD` or `WAITING_CMD` - `voice_loop.py:851`
-8. `hotwords.reset()` - `voice_loop.py:862`
-9. Optional `vad.reset()` - `voice_loop.py:866`
+In `AFTER_COMMAND` state. `chunk` is audio captured after the command ended and is not part of the utterance. Sequence:
+1. `transformers.transform(stt_audio_bytes)` → `(utterance, stt_context)`, over the full recorded utterance - `voice_loop.py:958`
+2. If `isinstance(stt, FakeStreamingSTT) and remove_silence` → `utterance = _vad_remove_silence(utterance)` - `voice_loop.py:959`
+3. `_get_tx(stt_context, audio)` → `(utts, stt_context)` - `voice_loop.py:964`. `audio` is `utterance` if step 1 or 2 changed it, else `None`
+4. `stt_audio_callback(stt_audio_bytes, stt_context)`, always with the raw recorded audio - `voice_loop.py:970`
+5. `record_end_callback()` - `voice_loop.py:975`
+6. `text_callback(utts, stt_context)` - `voice_loop.py:980`
+7. Transition to `DETECT_WAKEWORD`, `PRE_WAKE_VAD` or `WAITING_CMD` - `voice_loop.py:985`
+8. `hotwords.reset()` - `voice_loop.py:999`
+9. Optional `vad.reset()` - `voice_loop.py:1003`
 
-### `DinkumVoiceLoop._get_tx(stt_context)` - `voice_loop.py:739`
+### `DinkumVoiceLoop._get_tx(stt_context, audio=None)` - `voice_loop.py:855`
 
-Attempts transcription:
-1. If `stt_context["stt_lang"]` present → `_validate_lang()` - updates `stt.stream.language`
-2. `stt.transcribe(lang=lang)` → list of `(text, confidence)` tuples
-3. If empty and `fallback_stt` present → `fallback_stt.transcribe(lang=lang)`
+`audio` is the full utterance to transcribe. `None` makes a `FakeStreamingSTT` read the audio streamed to its buffer during recording. Attempts transcription:
+1. If `stt_context["stt_lang"]` present → `_validate_lang()` - updates `stream.language` of `stt` and `fallback_stt`
+2. `stt.transcribe(audio, lang=lang)` → list of `(text, confidence)` tuples
+3. If empty and `fallback_stt` present → `fallback_stt.transcribe(audio, lang=lang)`, with the same `audio`
 4. Filter below `min_stt_confidence` (always keep at least 1)
 5. Truncate to `max_transcripts`
 6. Returns `(filtered, stt_context)` with `stt_context["transcriptions"]` populated
@@ -248,9 +248,9 @@ Attempts transcription:
 
 Validates a language code against `config["lang"]` + `config["secondary_langs"]`. Comparison uses only the primary subtag (e.g. `"en"` from `"en-us"`). Returns validated lang or the default if unknown.
 
-### `DinkumVoiceLoop._vad_remove_silence()` - `voice_loop.py:792`
+### `DinkumVoiceLoop._vad_remove_silence(audio=None)` → `bytes` - `voice_loop.py:913`
 
-Only executes when `isinstance(self.stt, FakeStreamingSTT) and self.remove_silence`. Calls `vad.extract_speech(stt_audio_bytes)`. If the result is ≥1 second, replaces `stt.stream.buffer` with the trimmed audio. Skips if the original recording is under 1 second.
+`_after_cmd()` calls it only when `isinstance(self.stt, FakeStreamingSTT) and self.remove_silence`. `audio` is the utterance returned by the transformers, and defaults to `stt_audio_bytes`. Calls `vad.extract_speech(audio)` if `audio` is longer than 1 second, and returns the result if it is ≥1 second. In all other cases it returns `audio` unchanged. It does not modify `stt.stream.buffer`.
 
 ### `DinkumVoiceLoop._wait_cmd(chunk)` - `voice_loop.py:578`
 
@@ -315,19 +315,19 @@ This reduces CPU usage from hotword engines when the environment is silent.
 
 ## STT Transcription Flow
 
-Full sequence after `AFTER_COMMAND` - `voice_loop.py:818`:
+Full sequence after `AFTER_COMMAND` - `voice_loop.py:946`:
 
 ```
 _after_cmd()
- ├─ transformers.transform()        → stt_context dict with injected metadata
- ├─ _vad_remove_silence()           → (if FakeStreamingSTT + remove_silence)
- ├─ _get_tx(stt_context)
+ ├─ transformers.transform(stt_audio_bytes)   → utterance, stt_context with injected metadata
+ ├─ _vad_remove_silence(utterance)            → trimmed utterance (if FakeStreamingSTT + remove_silence)
+ ├─ _get_tx(stt_context, audio)               → audio = utterance if changed, else None
  │    ├─ _validate_lang(stt_context["stt_lang"])   → updates stream.language
- │    ├─ stt.transcribe(lang)        → [(text, conf), ...]
- │    ├─ fallback_stt.transcribe()   → (if primary returned nothing)
+ │    ├─ stt.transcribe(audio, lang)            → [(text, conf), ...]
+ │    ├─ fallback_stt.transcribe(audio, lang)   → (if primary returned nothing)
  │    ├─ filter by min_stt_confidence (keep at least 1)
  │    └─ truncate to max_transcripts
- ├─ stt_audio_callback(bytes, ctx)
+ ├─ stt_audio_callback(stt_audio_bytes, ctx)  → raw recorded audio
  ├─ record_end_callback()
  └─ text_callback(utts, ctx)
 ```

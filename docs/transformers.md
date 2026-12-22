@@ -101,9 +101,11 @@ Calls `module.feed_speech_chunk(chunk)` for each plugin. Exceptions are caught a
 Called once per utterance at the end of a command (`AFTER_COMMAND`), after all speech audio has been recorded.
 
 ```python
-audio_bytes, context = svc.transform(chunk)
+audio_bytes, context = svc.transform(stt_audio_bytes)
 # context is merged into message.context for recognizer_loop:utterance
 ```
+
+The voice loop passes the full recorded utterance, not a single microphone chunk. If the returned audio differs from the recording, the voice loop passes it, after optional silence removal, to `transcribe()` of the primary STT. The fallback STT gets the same audio if the primary STT returns nothing. Non-streaming STT plugins, wrapped in `FakeStreamingSTT`, transcribe that audio. A streaming STT plugin that uses the default `StreamingSTT.transcribe()` ignores it and returns the result of its own stream. `stt_audio_callback` always gets the raw recording. See [voice-loop.md](voice-loop.md#stt-transcription-flow).
 
 For each plugin in priority order - `transformers.py:120`:
 1. `module.feed_speech_utterance(chunk)` → plugin receives the complete utterance audio
@@ -171,7 +173,7 @@ Entry point group: `opm.audio_transformer`
 | `voice_loop.py:508` | `DETECT_WAKEWORD` (WW detected) | `feed_hotword(chunk)` |
 | `voice_loop.py:638` | `BEFORE_COMMAND` | `feed_audio(chunk)` |
 | `voice_loop.py:684` | `IN_COMMAND` | `feed_speech(chunk)` |
-| `voice_loop.py:827` | `AFTER_COMMAND` | `transform(chunk)` |
+| `voice_loop.py:958` | `AFTER_COMMAND` | `transform(stt_audio_bytes)` |
 | `voice_loop.py:403` | `RECORDING` (hotword found) | `feed_hotword(chunk)` |
 | `voice_loop.py:418` | `RECORDING` (speaking) | `feed_speech(chunk)` |
 | `voice_loop.py:475` | `CHECK_WAKE_UP` (wakeup found) | `feed_hotword(chunk)` |
