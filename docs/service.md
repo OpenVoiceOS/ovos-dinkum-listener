@@ -184,7 +184,7 @@ The `"engine"` field is an MD5 hex digest of the module name string, not the cla
 
 ## `_hotword_audio(audio, ww_data)` - callback
 
-Called for all hotword types (listen, stop, wakeup, hotword). The `ww_data["event"]` key (if set) is used as the custom bus event type. Note: the key is `"event"`, not `"bus_event"` - the internal plugin record uses `"bus_event"` but `get_ww()` maps it to `"event"` in the returned dict.
+Called for all hotword types (listen, stop, wakeup, hotword). The `ww_data["bus_event"]` key (if set) is used as the custom bus event type.
 
 ---
 
