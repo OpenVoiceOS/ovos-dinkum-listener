@@ -12,7 +12,7 @@ from ovos_spec_tools import SpecMessage
 from ovos_utils.fakebus import FakeBus
 
 from ovos_dinkum_listener.service import OVOSDinkumVoiceService
-from ovos_dinkum_listener.voice_loop.voice_loop import ListeningState
+from ovos_dinkum_listener.voice_loop.voice_loop import DinkumVoiceLoop, ListeningState
 
 CHUNK = bytes(2048)
 STARTED = str(SpecMessage.LISTENER_RECORD_STARTED.value)
@@ -38,6 +38,10 @@ class TestSleepAndWake(unittest.TestCase):
                             Mock(return_value=self.config))
             patcher.start()
             self.addCleanup(patcher.stop)
+        # another test module leaves a mock in the place of the class
+        patcher = patch("ovos_dinkum_listener.service.DinkumVoiceLoop", DinkumVoiceLoop)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         bus = FakeBus()
         bus.started_running = True
