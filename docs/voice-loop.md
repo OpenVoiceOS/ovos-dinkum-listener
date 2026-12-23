@@ -158,9 +158,11 @@ SLEEPING
   │  listen word detected  →  CHECK_WAKE_UP
   │
 CHECK_WAKE_UP
-  ├─  wakeup word detected  →  DETECT_WAKEWORD  (+ wakeup_callback)
-  └─  10s elapsed with no wakeup word  →  SLEEPING
+  ├─  wakeup word detected  →  DETECT_WAKEWORD  (+ wakeup_callback, record_end_callback)
+  └─  10s elapsed with no wakeup word  →  SLEEPING  (+ record_end_callback)
 ```
+
+`wakeup()` leaves both states. Sleep mode survives a configuration reload. The service ignores `mycroft.mic.listen` in both states.
 
 ---
 
@@ -262,7 +264,7 @@ In `RECORDING` state. Checks for stop words via `hotwords.found()`. On stop word
 
 ### `DinkumVoiceLoop._detect_wakeup(chunk)` - `voice_loop.py:442`
 
-In `CHECK_WAKE_UP` state. Updates hotword engines with state `WAKEUP`. On wakeup word: transitions to `DETECT_WAKEWORD`, fires `wakeup_callback` and `wakeupword_audio_callback`. If `last_ww` is more than 10 seconds ago → returns to `SLEEPING`.
+In `CHECK_WAKE_UP` state. Updates hotword engines with state `WAKEUP`. On wakeup word: transitions to `DETECT_WAKEWORD`, fires `wakeup_callback` and `wakeupword_audio_callback`. If `last_ww` is more than 10 seconds ago → returns to `SLEEPING` and fires `record_end_callback`.
 
 ### `DinkumVoiceLoop.reset_state()` - `voice_loop.py:318`
 

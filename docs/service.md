@@ -195,11 +195,11 @@ Called for all hotword types (listen, stop, wakeup, hotword). The `ww_data["even
 | `mycroft.mic.mute` | `_handle_mute` | Sets `voice_loop.is_muted = True` |
 | `mycroft.mic.unmute` | `_handle_unmute` | Sets `voice_loop.is_muted = False` |
 | `mycroft.mic.mute.toggle` | `_handle_mute_toggle` | Toggles `is_muted` |
-| `mycroft.mic.listen` | `_handle_listen` | Programmatic listen trigger (validates source) |
+| `mycroft.mic.listen` | `_handle_listen` | Programmatic listen trigger (validates source). Ignored in sleep mode |
 | `mycroft.mic.get_status` | `_handle_mic_get_status` | Replies with `{"muted": bool}` |
 | `mycroft.stop` | `_handle_stop` | Calls `voice_loop.stop_recording()` |
 | `recognizer_loop:sleep` | `_handle_sleep` | Calls `voice_loop.go_to_sleep()` |
-| `recognizer_loop:wake_up` | `_handle_wake_up` | Calls `voice_loop.wakeup()` |
+| `recognizer_loop:wake_up` | `_handle_wake_up` | Calls `voice_loop.wakeup()`. Does nothing when the listener is awake |
 | `recognizer_loop:audio_output_start` | `_handle_audio_start` | Mutes mic if `mute_during_output` |
 | `recognizer_loop:audio_output_end` | `_handle_audio_end` | Unmutes mic after TTS |
 | `recognizer_loop:b64_transcribe` | `_handle_b64_transcribe` | Decodes audio, runs STT, emits result |
