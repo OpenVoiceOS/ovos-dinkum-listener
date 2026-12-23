@@ -2,6 +2,7 @@
 
 import base64
 import shutil
+import time
 import unittest
 from os import environ, makedirs
 from os.path import join, dirname
@@ -283,6 +284,14 @@ class TestServiceMessageHandlers(_ServiceTestBase):
         self.service.config = {"sounds": {}}
         self.service._handle_stop_recording(Message("mycroft.stop"))
         self.assertTrue(self.service.voice_loop.is_muted)
+
+    def test_a_listen_request_is_an_interaction(self):
+        """In hybrid mode, follow-ups need no wake word after a listen request."""
+        self.service.config = {"confirm_listening": False}
+        self.service.voice_loop.last_ww = -1
+        before = time.time()
+        self.service._handle_listen(Message(SpecMessage.MIC_LISTEN))
+        self.assertGreaterEqual(self.service.voice_loop.last_ww, before)
 
     def test_handle_sleep(self):
         """_handle_sleep calls go_to_sleep on the voice loop."""
