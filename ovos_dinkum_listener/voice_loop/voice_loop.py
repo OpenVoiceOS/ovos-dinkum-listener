@@ -24,7 +24,7 @@ from ovos_plugin_manager.templates.microphone import Microphone
 from ovos_plugin_manager.vad import VADEngine
 from ovos_utils.log import LOG
 
-from ovos_dinkum_listener.plugins import FakeStreamingSTT
+from ovos_dinkum_listener.plugins import FakeStreamingSTT, stream_recording
 from ovos_dinkum_listener.transformers import AudioTransformersService
 from ovos_dinkum_listener.voice_loop.hotwords import (
     HotwordContainer,
@@ -852,6 +852,13 @@ class DinkumVoiceLoop(VoiceLoop):
 
         return default_lang
 
+    @staticmethod
+    def _drop_empty(
+        utts: Optional[List[Tuple[Optional[str], float]]],
+    ) -> List[Tuple[str, float]]:
+        """A plugin that heard nothing returns one empty transcription."""
+        return [u for u in utts or [] if u[0] and u[0].strip()]
+
     def _get_tx(
         self, stt_context: dict, audio: Optional[bytes] = None
     ) -> (str, dict):
@@ -867,15 +874,21 @@ class DinkumVoiceLoop(VoiceLoop):
         if "stt_lang" in stt_context:
             lang = self._validate_lang(stt_context["stt_lang"])
             stt_context["stt_lang"] = lang
-            # note: self.stt.stream is recreated every listen start
-            # this is safe to do, and makes lang be passed to self.execute
-            self.stt.stream.language = lang
-            if self.fallback_stt:
-                self.fallback_stt.stream.language = lang
+            for stt in filter(None, (self.stt, self.fallback_stt)):
+                started_in = stt.stream.language.lower().split("-")[0]
+                stt.stream.language = lang
+                if (
+                    not isinstance(stt, FakeStreamingSTT)
+                    and started_in != lang.lower().split("-")[0]
+                ):
+                    # the plugin read the language when the stream started
+                    stream_recording(
+                        stt, audio or self.stt_audio_bytes, lang, self.mic.chunk_size
+                    )
 
         # get text and trigger callback
         try:
-            utts = self.stt.transcribe(audio, lang=lang) or []
+            utts = self._drop_empty(self.stt.transcribe(audio, lang=lang))
         except Exception as e:
             LOG.exception(f"Primary STT transcription failed: {str(e)}")
             LOG.exception("STT failed")
@@ -884,13 +897,14 @@ class DinkumVoiceLoop(VoiceLoop):
         if not utts and self.fallback_stt is not None:
             LOG.info("Attempting fallback STT plugin")
             try:
-                utts = self.fallback_stt.transcribe(audio, lang=lang) or []
+                utts = self._drop_empty(self.fallback_stt.transcribe(audio, lang=lang))
             except Exception as e:
                 LOG.exception(f"Fallback STT transcription failed: {str(e)}")
                 LOG.exception("Fallback STT failed")
 
         if not utts:
             LOG.warning("STT transcription failed!")
+            stt_context["transcriptions"] = []
             return [], stt_context
 
         filtered = [u for u in utts if u[1] >= self.min_stt_confidence]

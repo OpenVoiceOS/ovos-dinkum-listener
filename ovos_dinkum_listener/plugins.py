@@ -125,6 +125,16 @@ class FakeStreamingSTT(StreamingSTT):
         return self.engine.transcribe(audiod, lang)
 
 
+def stream_recording(stt: StreamingSTT, audio: bytes, lang: str, chunk_size: int) -> None:
+    """
+    Give a complete recording to a plugin that streams, as a new stream in `lang`.
+    Such a plugin ignores the arguments of `transcribe`.
+    """
+    stt.stream_start(lang)
+    for start in range(0, len(audio), chunk_size):
+        stt.stream_data(audio[start:start + chunk_size])
+
+
 def load_stt_module(config: Dict[str, Any] = None) -> StreamingSTT:
     """
     Load an STT module based on configuration

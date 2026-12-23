@@ -237,9 +237,9 @@ In `AFTER_COMMAND` state. `chunk` is audio captured after the command ended and 
 ### `DinkumVoiceLoop._get_tx(stt_context, audio=None)` - `voice_loop.py:855`
 
 `audio` is the full utterance to transcribe. `None` makes a `FakeStreamingSTT` read the audio streamed to its buffer during recording. Attempts transcription:
-1. If `stt_context["stt_lang"]` present → `_validate_lang()` - updates `stream.language` of `stt` and `fallback_stt`
+1. If `stt_context["stt_lang"]` present → `_validate_lang()` - updates `stream.language` of `stt` and `fallback_stt`. A streaming plugin that started in another language gets the recorded utterance again, as a new stream
 2. `stt.transcribe(audio, lang=lang)` → list of `(text, confidence)` tuples
-3. If empty and `fallback_stt` present → `fallback_stt.transcribe(audio, lang=lang)`, with the same `audio`
+3. If there is no text and `fallback_stt` present → `fallback_stt.transcribe(audio, lang=lang)`, with the same `audio`
 4. Filter below `min_stt_confidence` (always keep at least 1)
 5. Truncate to `max_transcripts`
 6. Returns `(filtered, stt_context)` with `stt_context["transcriptions"]` populated
