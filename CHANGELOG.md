@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.4a2](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.11.4a2) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.11.4a1...0.11.4a2)
+
+**Merged pull requests:**
+
+- ci: publish the alpha when a fork pull request is merged [\#290](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/290) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- test: assert the b64\_transcribe answer carries the caller's session [\#266](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/266) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.11.4a1](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.11.4a1) (2026-12-22)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.11.3a1...0.11.4a1)
@@ -197,10 +206,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.7.0a2...0.7.1a1)
 
-**Merged pull requests:**
-
-- fix: mic mute [\#176](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/176) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.7.0a2](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.7.0a2) (2026-06-16)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.7.0a1...0.7.0a2)
@@ -334,17 +339,9 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.4.1a1...0.4.1)
 
-**Merged pull requests:**
-
-- Release 0.4.1a1 [\#178](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/178) ([github-actions[bot]](https://github.com/apps/github-actions))
-
 ## [0.4.1a1](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.4.1a1) (2025-06-08)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.4.0...0.4.1a1)
-
-**Merged pull requests:**
-
-- fix: opm 1.X.X compat [\#177](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/177) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.4.0](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.4.0) (2025-04-05)
 
