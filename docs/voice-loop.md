@@ -17,7 +17,7 @@ Global operating mode. Set once at startup from config. Controls which FSM state
 |---|---|---|
 | `WAKEWORD` | default | Only listen after a wake word is detected |
 | `CONTINUOUS` | `listener.continuous_listen: true` | Always listen, no wake word required |
-| `HYBRID` | `listener.hybrid_listen: true` | Always listen but also detect hotwords |
+| `HYBRID` | `listener.hybrid_listen: true` | No wake word required for follow-ups, until `listener.listen_timeout` seconds after the last interaction |
 | `SLEEPING` | programmatic | Suppressed, only wakeup words are checked |
 
 ### `ListeningState` - `voice_loop.py:32`
@@ -145,9 +145,12 @@ DETECT_WAKEWORD
 WAITING_CMD
   │  speech_seconds of VAD speech detected
   │  (hotwords checked on silence chunks)
+  │  CONTINUOUS → IN_COMMAND, HYBRID → BEFORE_COMMAND
   ▼
 IN_COMMAND → AFTER_COMMAND → WAITING_CMD
 ```
+
+`HYBRID` starts in `DETECT_WAKEWORD`. It leaves `WAITING_CMD` for `DETECT_WAKEWORD` (`PRE_WAKE_VAD` if `vad_pre_wake_enabled`) on the first silence after `listen_timeout`. A wake word, a listen request on the bus and the activation of a skill restart the timeout.
 
 ---
 
@@ -254,7 +257,7 @@ Validates a language code against `config["lang"]` + `config["secondary_langs"]`
 
 ### `DinkumVoiceLoop._wait_cmd(chunk)` - `voice_loop.py:578`
 
-In `WAITING_CMD` state (continuous mode). Checks VAD. On speech: decrements `speech_seconds_left`, when exhausted → starts STT stream and transitions to `IN_COMMAND`. On silence: resets `speech_seconds_left`, checks for hotwords via `_detect_hot()`, feeds `transformers.feed_audio()`.
+In `WAITING_CMD` state (continuous and hybrid mode). Checks VAD. On speech: decrements `speech_seconds_left`, when exhausted → starts STT stream and transitions to `IN_COMMAND` (`BEFORE_COMMAND` in hybrid mode). On silence: returns to the wake word if `listen_timeout` has ended in hybrid mode, resets `speech_seconds_left`, checks for hotwords via `_detect_hot()`, feeds `transformers.feed_audio()`.
 
 ### `DinkumVoiceLoop._in_recording(chunk)` - `voice_loop.py:382`
 

@@ -944,6 +944,7 @@ class OVOSDinkumVoiceService(Thread):
         if self.voice_loop.wake_callback is not None:
             # Emit `recognizer_loop:record_begin`
             self.voice_loop.wake_callback()
+        self.voice_loop.last_ww = time.time()
         self.voice_loop.reset_speech_timer()
         self.voice_loop.stt_audio_bytes = bytes()
         self.voice_loop.stt.stream_start()
