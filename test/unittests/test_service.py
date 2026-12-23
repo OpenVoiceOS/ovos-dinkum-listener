@@ -513,7 +513,6 @@ class TestDinkumVoiceService(unittest.TestCase):
             return_value=new_mic
         )
         self.service.config["VAD"] = {"module": "test"}
-        self.service.config["listener"]["microphone"] = {"module": "mock_mic"}
         self.service.reload_configuration()
         self.assertTrue(vad_stop.is_set())
         self.assertIsInstance(self.service.vad, VADEngine)

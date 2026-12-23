@@ -91,7 +91,7 @@ Creates `DinkumVoiceLoop` with all callbacks wired to service methods. Key bindi
 
 | Config section | Hash key | Effect |
 |---|---|---|
-| listener loop config | `loop` | Rebuild `DinkumVoiceLoop` |
+| `listener` and `VAD` | `loop` | Reload the VAD plugin and the microphone of `listener.microphone`, restart the loop |
 | hotwords config | `hotwords` | Reload hotword engines |
 | STT config | `stt` | Reload primary STT plugin |
 | Fallback STT config | `fallback` | Reload fallback STT plugin |

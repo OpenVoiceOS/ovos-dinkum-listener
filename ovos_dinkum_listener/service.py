@@ -187,11 +187,7 @@ class OVOSDinkumVoiceService(Thread):
 
         self._before_start()  # connect to bus
 
-        # Initialize with default (bundled) plugin
-        microphone_config = self.config.get("listener", {}).get("microphone", {})
-        microphone_config.setdefault("module", "ovos-microphone-plugin-alsa")
-
-        self.mic = mic or OVOSMicrophoneFactory.create(microphone_config)
+        self.mic = mic or self._create_microphone()
 
         self.hotwords = hotwords or HotwordContainer(
             bus=self.bus, verifiers=self._load_ww_verifiers()
@@ -253,6 +249,12 @@ class OVOSDinkumVoiceService(Thread):
         # broadcast for everyone
         return True
 
+    def _create_microphone(self) -> Microphone:
+        """Load the plugin of ``listener.microphone``, ALSA when none is set."""
+        config = dict(self.config.get("listener", {}).get("microphone", {}))
+        config.setdefault("module", "ovos-microphone-plugin-alsa")
+        return OVOSMicrophoneFactory.create(config)
+
     def _config_hash(self):
         lang = self.config.get("lang")
         stt_module = self.config.get("stt", {}).get("module")
@@ -270,7 +272,6 @@ class OVOSDinkumVoiceService(Thread):
         loop_config = {
             "listener": self.config.get("listener"),
             "vad": self.config.get("VAD"),
-            "mic": self.config.get("microphone"),
         }
         hotword_config = {
             "confirm": self.config.get("confirm_listening"),
@@ -1343,9 +1344,7 @@ class OVOSDinkumVoiceService(Thread):
 
                 self.mic.stop()
                 del self.mic
-                microphone_config = self.config.get("microphone", {})
-                microphone_config.setdefault("module", "ovos-microphone-plugin-alsa")
-                self.mic = OVOSMicrophoneFactory.create(microphone_config)
+                self.mic = self._create_microphone()
                 self.mic.start()
 
                 # Update voice_loop with new parameters
