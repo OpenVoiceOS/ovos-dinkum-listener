@@ -635,9 +635,10 @@ class DinkumVoiceLoop(VoiceLoop):
         """
         self.hotwords.state = HotwordState.LISTEN
         self.hotword_chunks.append(chunk)
-        self.stt_chunks.append(chunk)
-        while len(self.stt_chunks) > self.num_stt_rewind_chunks:
-            self.stt_chunks.popleft()
+        stt_chunks = self.stt_chunks  # a listen request can replace the buffer
+        stt_chunks.append(chunk)
+        while len(stt_chunks) > self.num_stt_rewind_chunks:
+            stt_chunks.popleft()
         self.hotwords.update(chunk)
 
         ww = self.hotwords.found()
@@ -765,9 +766,10 @@ class DinkumVoiceLoop(VoiceLoop):
         self.transformers.feed_audio(chunk)
 
         self.stt_audio_bytes += chunk
-        self.stt_chunks.append(chunk)
-        while self.stt_chunks:
-            stt_chunk = self.stt_chunks.popleft()
+        stt_chunks = self.stt_chunks  # a listen request can replace the buffer
+        stt_chunks.append(chunk)
+        while stt_chunks:
+            stt_chunk = stt_chunks.popleft()
             self.stt.stream_data(stt_chunk)
             if self.fallback_stt is not None:
                 self.fallback_stt.stream_data(stt_chunk)
@@ -817,9 +819,10 @@ class DinkumVoiceLoop(VoiceLoop):
 
         # Recording voice command until user stops speaking
         self.stt_audio_bytes += chunk
-        self.stt_chunks.append(chunk)
-        while self.stt_chunks:
-            stt_chunk = self.stt_chunks.popleft()
+        stt_chunks = self.stt_chunks  # a listen request can replace the buffer
+        stt_chunks.append(chunk)
+        while stt_chunks:
+            stt_chunk = stt_chunks.popleft()
 
             self.stt.stream_data(stt_chunk)
             if self.fallback_stt is not None:
