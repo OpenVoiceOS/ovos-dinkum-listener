@@ -735,8 +735,6 @@ class DinkumVoiceLoop(VoiceLoop):
             self.stt_chunks.append(chunk)
             if self.listen_mode == ListeningMode.CONTINUOUS:
                 self.stt_audio_bytes += chunk
-            elif self.state == ListeningState.BEFORE_COMMAND:
-                self.stt_audio_bytes = b"".join(self.stt_chunks)
 
     def _confirmation_sound(self, chunk: bytes):
         self._chunk_info.is_listen_sound = True
