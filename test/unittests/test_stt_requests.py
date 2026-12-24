@@ -10,7 +10,7 @@ from ovos_utils.fakebus import FakeBus
 
 from ovos_dinkum_listener.plugins import FakeStreamingSTT
 from ovos_dinkum_listener.service import OVOSDinkumVoiceService
-from ovos_dinkum_listener.voice_loop.voice_loop import DinkumVoiceLoop
+from ovos_dinkum_listener.voice_loop.voice_loop import DinkumVoiceLoop, ListeningState
 
 CHUNK = bytes(200)
 UNKNOWN = "recognizer_loop:speech.recognition.unknown"
@@ -130,6 +130,43 @@ class TestCommand(unittest.TestCase):
             with self.subTest(text=text):
                 texts, _ = self.transcribe(_wrapped(text), _wrapped("from the fallback"))
                 self.assertEqual(texts, [("from the fallback", 1.0)])
+
+    def capture(self, fallback, silent):
+        """The text of a capture from the wake word on. The primary plugin hears nothing."""
+        mic = Mock(sample_rate=16000, sample_width=2, chunk_size=len(CHUNK), seconds_per_chunk=0.1)
+        vad = Mock()
+        vad.is_silence.side_effect = lambda chunk: silent or loop.state == ListeningState.IN_COMMAND
+        loop = DinkumVoiceLoop(
+            mic=mic, hotwords=Mock(), stt=_wrapped(""), fallback_stt=fallback, vad=vad,
+            transformers=Mock(transform=lambda audio: (audio, {})),
+            text_callback=Mock(), vad_pre_wake_enabled=False)
+        loop.hotwords.found.return_value = "hey_mycroft"
+        loop.hotwords.get_ww.return_value = {"sound": None}
+        loop._detect_ww(CHUNK)
+        for _ in range(200):
+            if loop.state == ListeningState.AFTER_COMMAND:
+                break
+            step = loop._in_cmd if loop.state == ListeningState.IN_COMMAND else loop._before_cmd
+            step(CHUNK)
+        loop._after_cmd(CHUNK)
+        return loop.text_callback.call_args.args[0]
+
+    def test_a_wake_without_speech_does_not_reach_the_fallback(self):
+        fallback = _wrapped("from the fallback")
+        self.assertEqual(self.capture(fallback, silent=True), [])
+        fallback.engine.transcribe.assert_not_called()
+
+    def test_speech_that_the_plugin_does_not_hear_reaches_the_fallback(self):
+        fallback = _wrapped("from the fallback")
+        self.assertEqual(self.capture(fallback, silent=False), [("from the fallback", 1.0)])
+
+    def test_the_fallback_runs_when_the_replay_of_the_recording_fails(self):
+        stt = _StreamingSTT({"lang": "en-US"})
+        with patch("ovos_dinkum_listener.voice_loop.voice_loop.stream_recording",
+                   side_effect=ConnectionError):
+            texts, _ = self.transcribe(stt, _wrapped("from the fallback"),
+                                       context={"stt_lang": "es-ES"})
+        self.assertEqual(texts, [("from the fallback", 1.0)])
 
     def test_the_fallback_does_not_run_after_a_transcription(self):
         fallback = _wrapped("from the fallback")
