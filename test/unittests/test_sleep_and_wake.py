@@ -121,6 +121,24 @@ class TestSleepAndWake(unittest.TestCase):
         self.assertEqual(self.events, [STARTED, AWOKEN, ENDED])
         self.assertEqual(self.loop.state, ListeningState.DETECT_WAKEWORD)
 
+    def test_the_wake_word_ends_sleep_mode_when_no_wake_up_word_is_loaded(self):
+        self.hotwords.wakeup_words = {}
+        self.loop.go_to_sleep()
+        self.hear_wake_word()
+        self.assertEqual(self.events, [STARTED, AWOKEN, ENDED])
+        self.assertEqual(self.loop.state, ListeningState.DETECT_WAKEWORD)
+        # the next wake word opens a capture
+        self.hotwords.found.return_value = "hey_mycroft"
+        self.loop._detect_ww(CHUNK)
+        self.assertEqual(self.loop.state, ListeningState.BEFORE_COMMAND)
+
+    def test_a_recording_that_ends_sleep_mode_is_announced(self):
+        self.loop.go_to_sleep()
+        self.service._handle_change_state(
+            Message("recognizer_loop:state.set", {"state": "recording"}))
+        self.assertEqual(self.events, [AWOKEN, STARTED])
+        self.assertEqual(self.loop.state, ListeningState.RECORDING)
+
     def test_a_state_change_that_ends_sleep_mode_is_announced(self):
         self.loop.go_to_sleep()
         self.service._handle_change_state(
