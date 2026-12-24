@@ -24,7 +24,7 @@ from ovos_plugin_manager.templates.microphone import Microphone
 from ovos_plugin_manager.vad import VADEngine
 from ovos_utils.log import LOG
 
-from ovos_dinkum_listener.plugins import FakeStreamingSTT
+from ovos_dinkum_listener.plugins import FakeStreamingSTT, stream_recording
 from ovos_dinkum_listener.transformers import AudioTransformersService
 from ovos_dinkum_listener.voice_loop.hotwords import (
     HotwordContainer,
@@ -196,6 +196,16 @@ class DinkumVoiceLoop(VoiceLoop):
             `true` if the loop is running, `false` otherwise.
         """
         return self._is_running is True
+
+    @property
+    def speech_heard(self) -> bool:
+        """
+        Indicates that the capture had enough speech to start a command. The
+        capture has up to three chunks from before the wake word was detected,
+        so the end of the wake word can count as speech.
+        `reset_speech_timer` starts the count again.
+        """
+        return self.speech_seconds_left <= 0
 
     def reset_speech_timer(self):
         self.speech_seconds_left = self.speech_seconds
@@ -852,6 +862,30 @@ class DinkumVoiceLoop(VoiceLoop):
 
         return default_lang
 
+    @staticmethod
+    def _drop_empty(
+        utts: Optional[List[Tuple[Optional[str], float]]],
+    ) -> List[Tuple[str, float]]:
+        """A plugin that heard nothing returns one empty transcription."""
+        return [u for u in utts or [] if u[0] and u[0].strip()]
+
+    def _set_stream_lang(
+        self, stt: StreamingSTT, lang: str, audio: Optional[bytes]
+    ) -> None:
+        """
+        Make a started stream use `lang`. A plugin that streams read the language
+        when the stream started, so it gets the recording again.
+        """
+        started_in = stt.stream.language.lower().split("-")[0]
+        stt.stream.language = lang
+        if (
+            not isinstance(stt, FakeStreamingSTT)
+            and started_in != lang.lower().split("-")[0]
+        ):
+            stream_recording(
+                stt, audio or self.stt_audio_bytes, lang, self.mic.chunk_size
+            )
+
     def _get_tx(
         self, stt_context: dict, audio: Optional[bytes] = None
     ) -> (str, dict):
@@ -867,30 +901,37 @@ class DinkumVoiceLoop(VoiceLoop):
         if "stt_lang" in stt_context:
             lang = self._validate_lang(stt_context["stt_lang"])
             stt_context["stt_lang"] = lang
-            # note: self.stt.stream is recreated every listen start
-            # this is safe to do, and makes lang be passed to self.execute
-            self.stt.stream.language = lang
-            if self.fallback_stt:
-                self.fallback_stt.stream.language = lang
 
         # get text and trigger callback
+        primary_failed = False
         try:
-            utts = self.stt.transcribe(audio, lang=lang) or []
+            if "stt_lang" in stt_context:
+                self._set_stream_lang(self.stt, lang, audio)
+            utts = self._drop_empty(self.stt.transcribe(audio, lang=lang))
         except Exception as e:
             LOG.exception(f"Primary STT transcription failed: {str(e)}")
             LOG.exception("STT failed")
             utts = []
+            primary_failed = True
 
-        if not utts and self.fallback_stt is not None:
+        # an empty text is the right answer for a capture without speech
+        if (
+            not utts
+            and self.fallback_stt is not None
+            and (primary_failed or self.speech_heard)
+        ):
             LOG.info("Attempting fallback STT plugin")
             try:
-                utts = self.fallback_stt.transcribe(audio, lang=lang) or []
+                if "stt_lang" in stt_context:
+                    self._set_stream_lang(self.fallback_stt, lang, audio)
+                utts = self._drop_empty(self.fallback_stt.transcribe(audio, lang=lang))
             except Exception as e:
                 LOG.exception(f"Fallback STT transcription failed: {str(e)}")
                 LOG.exception("Fallback STT failed")
 
         if not utts:
             LOG.warning("STT transcription failed!")
+            stt_context["transcriptions"] = []
             return [], stt_context
 
         filtered = [u for u in utts if u[1] >= self.min_stt_confidence]

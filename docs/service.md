@@ -269,9 +269,8 @@ If only `"mode"` is given, the FSM state is also reset to the appropriate defaul
 ## `_handle_b64_transcribe(message)` - `recognizer_loop:b64_transcribe`
 
 1. Decodes base64 audio from `message.data["audio"]`
-2. Runs through `transformers.transform()`
-3. Transcribes with `stt.transcribe()` (and fallback if needed)
-4. Emits result as `recognizer_loop:b64_transcribe.response`
+2. Transcribes with the primary STT. A streaming plugin gets the audio as a new stream, in the sample rate of the microphone
+3. Emits result as `recognizer_loop:b64_transcribe.response`
 
 ---
 

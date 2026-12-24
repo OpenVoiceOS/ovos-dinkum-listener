@@ -59,6 +59,7 @@ from ovos_dinkum_listener.plugins import (
     load_stt_module,
     load_fallback_stt,
     FakeStreamingSTT,
+    stream_recording,
 )
 from ovos_dinkum_listener.transformers import AudioTransformersService
 from ovos_dinkum_listener.voice_loop import (
@@ -97,6 +98,25 @@ def on_error(e="Unknown"):
 
 def on_stopping():
     LOG.info("DinkumVoiceService is shutting down...")
+
+
+def _transcribe_b64(
+    voice_loop: DinkumVoiceLoop, message: Message
+) -> Tuple[List[Tuple[Optional[str], float]], str]:
+    """Transcribe the base64 audio of a message. Returns the transcriptions and
+    their language."""
+    stt = voice_loop.stt
+    lang = message.data.get("lang", stt.lang)
+    audio = AudioData(
+        base64.b64decode(message.data["audio"]),
+        message.data.get("sample_rate", voice_loop.sample_rate),
+        message.data.get("sample_width", voice_loop.sample_width),
+    )
+    if not isinstance(stt, FakeStreamingSTT):
+        # the plugin expects the audio format of the microphone
+        raw = audio.get_raw_data(voice_loop.sample_rate, voice_loop.sample_width)
+        stream_recording(stt, raw, lang, voice_loop.mic.chunk_size)
+    return stt.transcribe(audio, lang), lang
 
 
 class OVOSDinkumVoiceService(Thread):
@@ -1092,17 +1112,7 @@ class OVOSDinkumVoiceService(Thread):
             Emits message response: {"transcriptions": <list>, "lang": <lang>}.
         """
         LOG.debug("Handling Base64 STT request")
-        b64audio = message.data["audio"]
-        lang = message.data.get("lang", self.voice_loop.stt.lang)
-        sample_rate = message.data.get("sample_rate", self.voice_loop.sample_rate)
-        sample_width = message.data.get("sample_width", self.voice_loop.sample_width)
-
-        wav_data = base64.b64decode(b64audio)
-
-        self.voice_loop.stt.stream_start()
-        audio = AudioData(wav_data, sample_rate, sample_width)
-        utterances = self.voice_loop.stt.transcribe(audio, lang)
-        self.voice_loop.stt.stream_stop()
+        utterances, lang = _transcribe_b64(self.voice_loop, message)
 
         LOG.debug(f"transcripts: {utterances}")
         # "recognizer_loop:b64_transcribe" contains a ":" (a dispatch
@@ -1129,17 +1139,11 @@ class OVOSDinkumVoiceService(Thread):
                 - `sample_width` (optional, int): defaults to loop sample_width.
         """
         LOG.debug("Handling Base64 Incoming Audio")
-        b64audio = message.data["audio"]
-        lang = message.data.get("lang", self.voice_loop.stt.lang)
-        sample_rate = message.data.get("sample_rate", self.voice_loop.sample_rate)
-        sample_width = message.data.get("sample_width", self.voice_loop.sample_width)
-
-        wav_data = base64.b64decode(b64audio)
-
-        audio = AudioData(wav_data, sample_rate, sample_width)
-
-        utterances = self.voice_loop.stt.transcribe(audio, lang)
-        filtered = [u for u in utterances if u[1] >= self.voice_loop.min_stt_confidence]
+        utterances, lang = _transcribe_b64(self.voice_loop, message)
+        filtered = [
+            u for u in utterances
+            if u[0] and u[1] >= self.voice_loop.min_stt_confidence
+        ]
         if filtered != utterances:
             ignored = [u for u in utterances if u not in filtered]
             LOG.info(f"Ignoring low confidence STT transcriptions: {ignored}")

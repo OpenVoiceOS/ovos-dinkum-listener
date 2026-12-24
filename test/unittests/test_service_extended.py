@@ -221,6 +221,7 @@ class _ServiceTestBase(unittest.TestCase):
         mic.sample_rate = 16000
         mic.sample_width = 2
         mic.sample_channels = 1
+        mic.chunk_size = 2048
         cls.service = OVOSDinkumVoiceService(mic=mic, bus=cls.bus)
         # Set up voice_loop mock with sensible defaults
         cls.service.voice_loop = Mock()
