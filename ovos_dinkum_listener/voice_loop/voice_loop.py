@@ -197,6 +197,14 @@ class DinkumVoiceLoop(VoiceLoop):
         """
         return self._is_running is True
 
+    @property
+    def speech_heard(self) -> bool:
+        """
+        Indicates that the capture had enough speech to start a command.
+        `reset_speech_timer` starts the count again.
+        """
+        return self.speech_seconds_left <= 0
+
     def reset_speech_timer(self):
         self.speech_seconds_left = self.speech_seconds
         self.timeout_seconds_left = self.timeout_seconds
@@ -859,6 +867,23 @@ class DinkumVoiceLoop(VoiceLoop):
         """A plugin that heard nothing returns one empty transcription."""
         return [u for u in utts or [] if u[0] and u[0].strip()]
 
+    def _set_stream_lang(
+        self, stt: StreamingSTT, lang: str, audio: Optional[bytes]
+    ) -> None:
+        """
+        Make a started stream use `lang`. A plugin that streams read the language
+        when the stream started, so it gets the recording again.
+        """
+        started_in = stt.stream.language.lower().split("-")[0]
+        stt.stream.language = lang
+        if (
+            not isinstance(stt, FakeStreamingSTT)
+            and started_in != lang.lower().split("-")[0]
+        ):
+            stream_recording(
+                stt, audio or self.stt_audio_bytes, lang, self.mic.chunk_size
+            )
+
     def _get_tx(
         self, stt_context: dict, audio: Optional[bytes] = None
     ) -> (str, dict):
@@ -874,29 +899,23 @@ class DinkumVoiceLoop(VoiceLoop):
         if "stt_lang" in stt_context:
             lang = self._validate_lang(stt_context["stt_lang"])
             stt_context["stt_lang"] = lang
-            for stt in filter(None, (self.stt, self.fallback_stt)):
-                started_in = stt.stream.language.lower().split("-")[0]
-                stt.stream.language = lang
-                if (
-                    not isinstance(stt, FakeStreamingSTT)
-                    and started_in != lang.lower().split("-")[0]
-                ):
-                    # the plugin read the language when the stream started
-                    stream_recording(
-                        stt, audio or self.stt_audio_bytes, lang, self.mic.chunk_size
-                    )
 
         # get text and trigger callback
         try:
+            if "stt_lang" in stt_context:
+                self._set_stream_lang(self.stt, lang, audio)
             utts = self._drop_empty(self.stt.transcribe(audio, lang=lang))
         except Exception as e:
             LOG.exception(f"Primary STT transcription failed: {str(e)}")
             LOG.exception("STT failed")
             utts = []
 
-        if not utts and self.fallback_stt is not None:
+        # a wake with no speech after it has nothing for the fallback to hear
+        if not utts and self.fallback_stt is not None and self.speech_heard:
             LOG.info("Attempting fallback STT plugin")
             try:
+                if "stt_lang" in stt_context:
+                    self._set_stream_lang(self.fallback_stt, lang, audio)
                 utts = self._drop_empty(self.fallback_stt.transcribe(audio, lang=lang))
             except Exception as e:
                 LOG.exception(f"Fallback STT transcription failed: {str(e)}")
