@@ -11,7 +11,8 @@ see: voice-loop.md, recordings.md
 This page is the reference for programs that talk to the listener.
 
 The legacy names in this page come from
-[ovos-bus-client](https://github.com/OpenVoiceOS/ovos-bus-client).
+[ovos-spec-tools](https://github.com/OpenVoiceOS/ovos-spec-tools).
+[ovos-bus-client](https://github.com/OpenVoiceOS/ovos-bus-client) applies them.
 With its default settings, a client sends and receives both names.
 
 ## Messages that the listener handles
@@ -30,7 +31,7 @@ With its default settings, a client sends and receives both names.
 | `recognizer_loop:state.set` | - | Set `state`, `mode` or the two. Reply with `recognizer_loop:state`. |
 | `recognizer_loop:state.get` | - | Reply with `recognizer_loop:state`. |
 | `recognizer_loop:record_stop` | - | End recording mode. |
-| `mycroft.stop` | - | End recording mode. |
+| `ovos.stop` | `mycroft.stop` | End recording mode. |
 | `recognizer_loop:b64_audio` | - | Transcribe the audio and send it as an utterance. |
 | `recognizer_loop:b64_transcribe` | - | Transcribe the audio and reply with the text. |
 | `mycroft.audio.play_sound.response` | - | End the wait for the listen sound. |
@@ -67,7 +68,7 @@ The installer refuses these requests unless `skills.installer.allow_pip` is true
 | `recognizer_loop:hotword` | - | A plain hotword is detected. |
 | `recognizer_loop:state` | - | Reply with `mode` and `state`. |
 | `recognizer_loop:b64_transcribe.response` | - | Reply with `transcriptions` and `lang`. |
-| `mycroft.audio.play_sound` | - | A sound must play. |
+| `ovos.audio.play_sound` | `mycroft.audio.play_sound` | A sound must play. |
 | `mycroft.volume.get` | - | At startup, to read the volume. |
 | `mycroft.volume.set` | - | Lower and restore the volume with `fake_barge_in`. |
 
@@ -93,9 +94,10 @@ It sends `ovos.utterance.handle`, or `recognizer_loop:speech.recognition.unknown
 
 The two requests use no audio transformer, no fallback plugin and no hallucination filter.
 A streaming STT plugin that keeps the default methods of the plugin manager does not get this audio.
-A request during a voice command
-[can stop the listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299)
-with a streaming plugin.
+A `recognizer_loop:b64_transcribe` request during a voice command
+[can stop the listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299),
+also with a non-streaming plugin such as the default one.
+A `recognizer_loop:b64_audio` request can do this with a streaming plugin.
 
 ## Source validation
 

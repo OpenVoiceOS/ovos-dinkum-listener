@@ -25,7 +25,8 @@ Each audio file is a WAV file with a JSON file of the same name.
 With `record_wake_words`, the hotword message also holds `filename`, the `file://` address of the WAV file.
 
 Limit: with `{md5}` in the file name template, the listener does not save a command
-when each STT plugin fails with an error.
+when STT returns no transcription, for example when each STT server fails.
+The default template holds `{md5}`. To save each command, use `"{uuid4}"`.
 
 ## File names
 
@@ -40,6 +41,7 @@ when each STT plugin fails with an error.
 
 The date fields accept a format, for example `{now:%Y-%m-%dT%H%M%S}`.
 With a field that is not in this table, the listener logs an error and saves nothing.
+The same occurs with text after the last field, so end the template with a field.
 
 A recording takes its name from `recording_name` of the request, or from the time.
 

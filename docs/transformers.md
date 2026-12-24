@@ -30,7 +30,8 @@ The entry point group is `opm.transformer.audio`.
 
 - `"active": false` in an entry disables that plugin.
 - Plugins run in ascending priority. A plugin with priority 1 runs first.
-- An `"order"` list in the section replaces the priority order.
+- An `"order"` list in the section replaces the priority order. Only the plugins in the list run.
+  A plugin in the list loads also when it has no entry of its own.
 - The listener does not read a `listener.audio_transformers` section.
 - The listener loads the plugins only at startup.
 

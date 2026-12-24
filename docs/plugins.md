@@ -26,6 +26,7 @@ The listener does no speech processing of its own. It loads plugins through
 ```
 
 Replace the address with your own server. Install the fallback plugin yourself.
+With this server plugin, the fallback [does not cover a server failure](#fallback).
 The default of ovos-config is `ovos-stt-plugin-server` with no fallback.
 Without `url`, that plugin sends the audio to a public server.
 
@@ -38,6 +39,9 @@ For any other plugin, the listener collects the audio and transcribes it once, a
 
 The fallback plugin runs when the first plugin raises an error or returns an empty list.
 A plugin that returns one empty transcription does not start the fallback.
+Limit: when each server request fails, `ovos-stt-plugin-server`
+[returns one empty transcription](https://github.com/OpenVoiceOS/ovos-stt-server-plugin/issues/61).
+The fallback does not start in that case.
 When the fallback plugin does not load, the listener logs the error and runs without it.
 
 ### Choice of the transcription

@@ -82,7 +82,11 @@ Otherwise the listener first asks the audio service to play `sound`. Then it sen
 | Stop word | `recognizer_loop:stopword` |
 | Plain hotword | `recognizer_loop:hotword` |
 
-The data holds the fields of the entry and `key_phrase`, `module` and `engine`.
+The data holds `key_phrase`, `module`, `engine`, `sound`, `bus_event`, `utterance`,
+`stt_lang`, `listen`, `wakeup` and `stopword`.
+It holds `sound_duration` when the listener can read the length of the sound.
+With `record_wake_words`, it holds `filename`.
+It does not hold the other keys of the entry, such as `active` or `samples`.
 In `recognizer_loop:wakeword`, `utterance` is the entry name with spaces in place of `_` and `-`.
 The context holds `source: "audio"`, `destination: "skills"`, `lang` and `stt_lang`.
 

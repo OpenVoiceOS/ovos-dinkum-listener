@@ -45,10 +45,16 @@ The workflows call the shared workflows of `OpenVoiceOS/gh-automations`.
 
 - Open pull requests against `dev`, with a conventional commit title.
 - Do not edit `ovos_dinkum_listener/version.py`. The release workflows write it.
-- The service sends spec topics (`SpecMessage`). The bus client adds the legacy names.
+- The service uses `SpecMessage` for the renamed topics, except `mycroft.audio.play_sound`
+  and `mycroft.stop`. The bus client adds the other name.
   `test/unittests/test_spec_bus_messages.py` checks the utterance topic.
 - Compare `destination` by equality, never as a substring.
   `test/unittests/test_message_context_validation.py` checks this.
 - `HotwordContainer._plugins` and `_loaded` are class attributes. A test that sets them must restore them.
 - When you change a configuration key, a bus topic, a state or a script option, update `docs/`.
-  `docs/check_examples.py` compares the tables of the pages with the source. No workflow runs it.
+  No workflow runs `docs/check_examples.py`. It compares these names with the source:
+  configuration keys, hallucinations, hotword entry keys, modes, states, bus messages,
+  constructor arguments, upload keys, file name fields, extras, script options and setups.
+  It also compares the code defaults of the `listener` keys (not `save_path`) and of the script.
+  It does not compare the ovos-config column, other defaults, legacy names or other tables.
+  Check these by hand.

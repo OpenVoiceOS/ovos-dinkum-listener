@@ -26,6 +26,12 @@ SPEC = {
     "UTTERANCE": "ovos.utterance.handle",
 }
 
+# literals of service.py that have a spec name in the same module
+RENAMED = {
+    "mycroft.stop": "ovos.stop",
+    "mycroft.audio.play_sound": "ovos.audio.play_sound",
+}
+
 errors = []
 
 
@@ -170,7 +176,7 @@ def check_voice_loop():
 
 def topic(node):
     if isinstance(node, ast.Constant):
-        return node.value
+        return RENAMED.get(node.value, node.value)
     if isinstance(node, ast.Attribute) and ast.unparse(node.value) == "SpecMessage":
         return SPEC[node.attr]
     return None
