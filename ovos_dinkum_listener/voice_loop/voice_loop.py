@@ -197,6 +197,13 @@ class DinkumVoiceLoop(VoiceLoop):
         """
         return self._is_running is True
 
+    @property
+    def asleep(self) -> bool:
+        """
+        Indicates sleep mode, the wait for the wake-up word included.
+        """
+        return self.state in (ListeningState.SLEEPING, ListeningState.CHECK_WAKE_UP)
+
     def reset_speech_timer(self):
         self.speech_seconds_left = self.speech_seconds
         self.timeout_seconds_left = self.timeout_seconds
@@ -209,7 +216,8 @@ class DinkumVoiceLoop(VoiceLoop):
         Sets the internal running flag, selects ListeningMode from configuration
         (continuous, hybrid, or wakeword), sets the initial ListeningState
         to PRE_WAKE_VAD when vad_pre_wake_enabled is true otherwise
-        DETECT_WAKEWORD, and resets the last wake-word timestamp.
+        DETECT_WAKEWORD, and resets the last wake-word timestamp. A loop that
+        sleeps stays asleep: a configuration reload restarts the loop.
         """
 
         self._is_running = True
@@ -222,10 +230,12 @@ class DinkumVoiceLoop(VoiceLoop):
             self.listen_mode = ListeningMode.WAKEWORD
 
         # choose initial state based on config
-        if self.vad_pre_wake_enabled:
-            self.state = ListeningState.PRE_WAKE_VAD
-        else:
-            self.state = ListeningState.DETECT_WAKEWORD
+        if not self.asleep:
+            self.state = (
+                ListeningState.PRE_WAKE_VAD
+                if self.vad_pre_wake_enabled
+                else ListeningState.DETECT_WAKEWORD
+            )
 
         self.last_ww = -1
         LOG.info(f"Listening mode: {self.listen_mode}")
@@ -291,10 +301,12 @@ class DinkumVoiceLoop(VoiceLoop):
         self.timeout_seconds_left = self.timeout_seconds
         self.timeout_seconds_with_silence_left = self.timeout_seconds_with_silence
 
-        if self.vad_pre_wake_enabled:
-            self.state = ListeningState.PRE_WAKE_VAD
-        else:
-            self.state = ListeningState.DETECT_WAKEWORD
+        if not self.asleep:
+            self.state = (
+                ListeningState.PRE_WAKE_VAD
+                if self.vad_pre_wake_enabled
+                else ListeningState.DETECT_WAKEWORD
+            )
 
         # Keep hotword/STT audio so they can (optionally) be saved to disk
         self.hotword_chunks = deque(maxlen=self.num_hotword_keep_chunks)
@@ -434,12 +446,18 @@ class DinkumVoiceLoop(VoiceLoop):
     def wakeup(self):
         """
         Reset the Listening State from "Sleeping" to the default for the current
-        Listening Mode.
+        Listening Mode. Does nothing when the loop is awake.
         """
+        if not self.asleep:
+            return
+        record_begun = self.state == ListeningState.CHECK_WAKE_UP
         self.reset_state()
         LOG.info("wakeup")
         if self.wakeup_callback:
             self.wakeup_callback()
+        if record_begun and self.record_end_callback is not None:
+            # emit record_end
+            self.record_end_callback()
 
     def start_recording(self, filename: Optional[str] = None):
         """
@@ -536,6 +554,9 @@ class DinkumVoiceLoop(VoiceLoop):
             if self.state != ListeningState.CHECK_WAKE_UP:
                 LOG.debug(f"STATE: {self.state}")
                 self.state = ListeningState.CHECK_WAKE_UP
+            if not self.hotwords.wakeup_words:
+                LOG.warning("no wake-up word is loaded, the wake word ends SLEEP mode")
+                self.wakeup()
 
     def _detect_wakeup(self, chunk: bytes) -> bool:
         """
@@ -583,6 +604,9 @@ class DinkumVoiceLoop(VoiceLoop):
             self.state = ListeningState.SLEEPING
             LOG.debug(f"STATE: {self.state}")
             LOG.debug(f"HOTWORDS STATE: {self.hotwords.state}")
+            if self.record_end_callback is not None:
+                # emit record_end
+                self.record_end_callback()
         return False
 
     def _detect_hot(self, chunk: bytes) -> bool:
