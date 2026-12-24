@@ -131,13 +131,13 @@ class TestCommand(unittest.TestCase):
                 texts, _ = self.transcribe(_wrapped(text), _wrapped("from the fallback"))
                 self.assertEqual(texts, [("from the fallback", 1.0)])
 
-    def capture(self, fallback, silent):
-        """The text of a capture from the wake word on. The primary plugin hears nothing."""
+    def capture(self, fallback, silent, stt=None):
+        """The text of a capture from the wake word on. The default primary plugin hears nothing."""
         mic = Mock(sample_rate=16000, sample_width=2, chunk_size=len(CHUNK), seconds_per_chunk=0.1)
         vad = Mock()
         vad.is_silence.side_effect = lambda chunk: silent or loop.state == ListeningState.IN_COMMAND
         loop = DinkumVoiceLoop(
-            mic=mic, hotwords=Mock(), stt=_wrapped(""), fallback_stt=fallback, vad=vad,
+            mic=mic, hotwords=Mock(), stt=stt or _wrapped(""), fallback_stt=fallback, vad=vad,
             transformers=Mock(transform=lambda audio: (audio, {})),
             text_callback=Mock(), vad_pre_wake_enabled=False)
         loop.hotwords.found.return_value = "hey_mycroft"
@@ -155,6 +155,12 @@ class TestCommand(unittest.TestCase):
         fallback = _wrapped("from the fallback")
         self.assertEqual(self.capture(fallback, silent=True), [])
         fallback.engine.transcribe.assert_not_called()
+
+    def test_a_failed_plugin_reaches_the_fallback_after_a_short_word(self):
+        """A short word does not start a command, so the capture has no IN_COMMAND state."""
+        stt = _wrapped("")
+        stt.engine.transcribe.side_effect = ConnectionError
+        self.assertEqual(self.capture(_wrapped("yes"), silent=True, stt=stt), [("yes", 1.0)])
 
     def test_speech_that_the_plugin_does_not_hear_reaches_the_fallback(self):
         fallback = _wrapped("from the fallback")
