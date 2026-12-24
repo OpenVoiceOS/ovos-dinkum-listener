@@ -1019,6 +1019,7 @@ class OVOSDinkumVoiceService(Thread):
                 self.voice_loop.wakeup()
                 self.voice_loop.reset_state()
             elif state == ListeningState.RECORDING:  # "recording"
+                self.voice_loop.wakeup()
                 self.voice_loop.start_recording(message.data.get("recording_name"))
             else:
                 LOG.error(f"Invalid listening state: {state}")

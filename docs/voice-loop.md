@@ -162,7 +162,7 @@ CHECK_WAKE_UP
   └─  10s elapsed with no wakeup word  →  SLEEPING  (+ record_end_callback)
 ```
 
-`wakeup()` leaves both states. Sleep mode survives a configuration reload. The service ignores `mycroft.mic.listen` in both states.
+When no wake-up word is loaded, the wake word alone ends sleep mode. `wakeup()` leaves both states. A request to record also ends sleep mode. Sleep mode survives a configuration reload. The service ignores `mycroft.mic.listen` in both states.
 
 ---
 

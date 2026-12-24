@@ -554,6 +554,9 @@ class DinkumVoiceLoop(VoiceLoop):
             if self.state != ListeningState.CHECK_WAKE_UP:
                 LOG.debug(f"STATE: {self.state}")
                 self.state = ListeningState.CHECK_WAKE_UP
+            if not self.hotwords.wakeup_words:
+                LOG.warning("no wake-up word is loaded, the wake word ends SLEEP mode")
+                self.wakeup()
 
     def _detect_wakeup(self, chunk: bytes) -> bool:
         """
