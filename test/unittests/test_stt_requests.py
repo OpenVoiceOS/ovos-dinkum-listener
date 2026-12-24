@@ -133,11 +133,15 @@ class TestCommand(unittest.TestCase):
 
     def capture(self, fallback, silent, stt=None):
         """The text of a capture from the wake word on. The default primary plugin hears nothing."""
+        stt = stt or _wrapped("")
+        for plugin in (stt, fallback):
+            # the thread of a stream keeps the interpreter alive
+            self.addCleanup(plugin.stream_stop)
         mic = Mock(sample_rate=16000, sample_width=2, chunk_size=len(CHUNK), seconds_per_chunk=0.1)
         vad = Mock()
         vad.is_silence.side_effect = lambda chunk: silent or loop.state == ListeningState.IN_COMMAND
         loop = DinkumVoiceLoop(
-            mic=mic, hotwords=Mock(), stt=stt or _wrapped(""), fallback_stt=fallback, vad=vad,
+            mic=mic, hotwords=Mock(), stt=stt, fallback_stt=fallback, vad=vad,
             transformers=Mock(transform=lambda audio: (audio, {})),
             text_callback=Mock(), vad_pre_wake_enabled=False)
         loop.hotwords.found.return_value = "hey_mycroft"
