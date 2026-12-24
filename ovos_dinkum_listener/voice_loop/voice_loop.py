@@ -200,7 +200,9 @@ class DinkumVoiceLoop(VoiceLoop):
     @property
     def speech_heard(self) -> bool:
         """
-        Indicates that the capture had enough speech to start a command.
+        Indicates that the capture had enough speech to start a command. The
+        capture has up to three chunks from before the wake word was detected,
+        so the end of the wake word can count as speech.
         `reset_speech_timer` starts the count again.
         """
         return self.speech_seconds_left <= 0
@@ -901,6 +903,7 @@ class DinkumVoiceLoop(VoiceLoop):
             stt_context["stt_lang"] = lang
 
         # get text and trigger callback
+        primary_failed = False
         try:
             if "stt_lang" in stt_context:
                 self._set_stream_lang(self.stt, lang, audio)
@@ -909,9 +912,14 @@ class DinkumVoiceLoop(VoiceLoop):
             LOG.exception(f"Primary STT transcription failed: {str(e)}")
             LOG.exception("STT failed")
             utts = []
+            primary_failed = True
 
-        # a wake with no speech after it has nothing for the fallback to hear
-        if not utts and self.fallback_stt is not None and self.speech_heard:
+        # an empty text is the right answer for a capture without speech
+        if (
+            not utts
+            and self.fallback_stt is not None
+            and (primary_failed or self.speech_heard)
+        ):
             LOG.info("Attempting fallback STT plugin")
             try:
                 if "stt_lang" in stt_context:
