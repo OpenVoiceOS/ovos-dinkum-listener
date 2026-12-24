@@ -636,6 +636,8 @@ class DinkumVoiceLoop(VoiceLoop):
         self.hotwords.state = HotwordState.LISTEN
         self.hotword_chunks.append(chunk)
         self.stt_chunks.append(chunk)
+        while len(self.stt_chunks) > self.num_stt_rewind_chunks:
+            self.stt_chunks.popleft()
         self.hotwords.update(chunk)
 
         ww = self.hotwords.found()
@@ -732,6 +734,8 @@ class DinkumVoiceLoop(VoiceLoop):
             self.stt_chunks.append(chunk)
             if self.listen_mode == ListeningMode.CONTINUOUS:
                 self.stt_audio_bytes += chunk
+            elif self.state == ListeningState.BEFORE_COMMAND:
+                self.stt_audio_bytes = b"".join(self.stt_chunks)
 
     def _confirmation_sound(self, chunk: bytes):
         self._chunk_info.is_listen_sound = True
@@ -1008,6 +1012,12 @@ class DinkumVoiceLoop(VoiceLoop):
 
         # Clear any buffered STT chunks
         self.stt_chunks.clear()
+        if self.listen_mode == ListeningMode.HYBRID:
+            # A follow-up is found after `speech_seconds` of speech: keep them all
+            speech_chunks = int(self.speech_seconds / self.mic.seconds_per_chunk) + 1
+            self.stt_chunks = deque(
+                maxlen=self.num_stt_rewind_chunks + speech_chunks + 1
+            )
 
         # Reset wakeword detector state, if available
         self.hotwords.reset()
