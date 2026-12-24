@@ -29,8 +29,16 @@ def command(first):
     return [bytes([n]) * CHUNK_SIZE for n in range(first, first + 15)] + [SILENCE] * 8
 
 
+# numbered too, so that a test can see which of them reach the plugin
+QUIET = [bytes([n]) * CHUNK_SIZE for n in range(101, 111)]
+
+
+def is_silence(chunk):
+    return chunk == SILENCE or chunk in QUIET
+
+
 def heard(chunks):
-    """The numbers of the chunks of speech that reached the plugin."""
+    """The numbers of the chunks that reached the plugin."""
     return " ".join(str(chunk[0]) for chunk in chunks if chunk != SILENCE)
 
 
@@ -78,9 +86,9 @@ class TestHybridListening(unittest.TestCase):
             hotwords=self.hotwords,
             stt=_StreamingSTT({"lang": "en-US"}),
             fallback_stt=_StreamingSTT({"lang": "en-US"}),
-            vad=Mock(is_silence=lambda chunk: chunk == SILENCE,
+            vad=Mock(is_silence=is_silence,
                      extract_speech=lambda audio: b"".join(
-                         chunk for chunk in split(audio) if chunk != SILENCE)),
+                         chunk for chunk in split(audio) if not is_silence(chunk))),
             transformers=Mock(transform=lambda audio: (audio, {})),
             remove_silence=True,
             vad_pre_wake_enabled=False,
@@ -90,13 +98,18 @@ class TestHybridListening(unittest.TestCase):
         self.addCleanup(self.loop.fallback_stt.stream_stop)
 
     def hear(self, chunks, mode=ListeningMode.HYBRID, timeout=45):
-        """Run the loop over `chunks`. The clock moves with the audio."""
+        """Run the loop over `chunks`. The clock moves with the audio.
+
+        A callable among the chunks runs before the next chunk is read.
+        """
         chunks = list(chunks)
 
         def read_chunk():
             if not chunks:
                 self.loop.stop()
                 return None
+            if callable(chunks[0]):
+                chunks.pop(0)()
             self.now += SECONDS_PER_CHUNK
             return chunks.pop(0)
 
@@ -135,6 +148,16 @@ class TestHybridListening(unittest.TestCase):
         self.say_wake_word_first()
         self.hear([SILENCE] + COMMAND + FOLLOW_UP)
         self.assertEqual(self.texts[1:], [[(FOLLOW_UP_TEXT, 1.0)]])
+
+    def test_a_listen_request_sends_no_more_old_audio_than_a_wake_word(self):
+        def listen():
+            OVOSDinkumVoiceService._handle_listen(
+                Mock(voice_loop=self.loop, config={"confirm_listening": False}),
+                Message("mycroft.mic.listen"))
+
+        self.say_wake_word_first()
+        self.hear([SILENCE] + COMMAND + QUIET + [listen] + FOLLOW_UP)
+        self.assertEqual(self.texts[1:], [[(f"109 110 {FOLLOW_UP_TEXT}", 1.0)]])
 
     def test_the_audio_kept_before_a_wake_word_is_the_same_after_a_follow_up(self):
         self.loop.stt_chunks = deque([SILENCE] * 6, maxlen=6)
