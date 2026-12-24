@@ -21,8 +21,12 @@ SECONDS_PER_CHUNK = 0.128
 
 
 def command(first):
-    """Ten chunks of speech, numbered from `first`, and the silence that ends them."""
-    return [bytes([n]) * CHUNK_SIZE for n in range(first, first + 10)] + [SILENCE] * 8
+    """Speech in chunks numbered from `first`, and the silence that ends it.
+
+    The speech is long enough for `remove_silence`, which leaves an utterance
+    with less than one second of speech as it is.
+    """
+    return [bytes([n]) * CHUNK_SIZE for n in range(first, first + 15)] + [SILENCE] * 8
 
 
 def heard(chunks):
@@ -35,8 +39,8 @@ def split(audio):
 
 
 COMMAND = command(1)
-FOLLOW_UP = command(11)
-FOLLOW_UP_TEXT = "11 12 13 14 15 16 17 18 19 20"
+FOLLOW_UP = command(21)
+FOLLOW_UP_TEXT = "21 22 23 24 25 26 27 28 29 30 31 32 33 34 35"
 
 
 class _Thread(StreamThread):
@@ -139,7 +143,7 @@ class TestHybridListening(unittest.TestCase):
 
     def test_the_loop_waits_for_a_follow_up_within_the_timeout(self):
         self.say_wake_word_first()
-        self.hear([SILENCE] + COMMAND + [SILENCE] * 15, timeout=5)
+        self.hear([SILENCE] + COMMAND + [SILENCE] * 10, timeout=5)
         self.assertEqual(self.loop.state, ListeningState.WAITING_CMD)
 
     def test_the_wake_word_is_needed_after_the_timeout(self):
