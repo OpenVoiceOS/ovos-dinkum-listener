@@ -14,6 +14,7 @@ import io
 import json
 import random
 import wave
+from collections import deque
 from enum import Enum
 from hashlib import md5
 from os.path import dirname
@@ -944,8 +945,14 @@ class OVOSDinkumVoiceService(Thread):
         if self.voice_loop.wake_callback is not None:
             # Emit `recognizer_loop:record_begin`
             self.voice_loop.wake_callback()
+        self.voice_loop.last_ww = time.time()
         self.voice_loop.reset_speech_timer()
         self.voice_loop.stt_audio_bytes = bytes()
+        if self.voice_loop.listen_mode == ListeningMode.HYBRID:
+            # The follow-up window keeps more audio than a wake word does
+            chunks = self.voice_loop.stt_chunks
+            recent = deque(chunks, maxlen=self.voice_loop.num_stt_rewind_chunks)
+            self.voice_loop.stt_chunks = deque(recent, maxlen=chunks.maxlen)
         self.voice_loop.stt.stream_start()
         if self.voice_loop.fallback_stt is not None:
             self.voice_loop.fallback_stt.stream_start()

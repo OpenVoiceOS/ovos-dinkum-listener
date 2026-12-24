@@ -17,7 +17,7 @@ Global operating mode. Set once at startup from config. Controls which FSM state
 |---|---|---|
 | `WAKEWORD` | default | Only listen after a wake word is detected |
 | `CONTINUOUS` | `listener.continuous_listen: true` | Always listen, no wake word required |
-| `HYBRID` | `listener.hybrid_listen: true` | Always listen but also detect hotwords |
+| `HYBRID` | `listener.hybrid_listen: true` | No wake word required for follow-ups, until `listener.listen_timeout` seconds after the last interaction |
 | `SLEEPING` | programmatic | Suppressed, only wakeup words are checked |
 
 ### `ListeningState` - `voice_loop.py:32`
@@ -91,7 +91,7 @@ from ovos_dinkum_listener.voice_loop import DinkumVoiceLoop, ListeningMode, List
 
 Internal timer fields (countdown per chunk): `speech_seconds_left`, `silence_seconds_left`, `confirmation_seconds_left`, `timeout_seconds_left`, `timeout_seconds_with_silence_left`, `recording_seconds_with_silence_left`.
 
-Internal audio buffers: `hotword_chunks` (deque, maxlen=`num_hotword_keep_chunks`), `stt_chunks` (deque, maxlen varies by mode), `stt_audio_bytes` (accumulated raw bytes).
+Internal audio buffers: `hotword_chunks` (deque, maxlen=`num_hotword_keep_chunks`), `stt_chunks` (deque, maxlen varies by mode; in the hybrid follow-up window it holds `speech_seconds` of audio and the rewind chunks), `stt_audio_bytes` (accumulated raw bytes).
 
 ### Callbacks - `voice_loop.py:132`
 
@@ -145,9 +145,12 @@ DETECT_WAKEWORD
 WAITING_CMD
   │  speech_seconds of VAD speech detected
   │  (hotwords checked on silence chunks)
+  │  CONTINUOUS → IN_COMMAND, HYBRID → BEFORE_COMMAND
   ▼
 IN_COMMAND → AFTER_COMMAND → WAITING_CMD
 ```
+
+`HYBRID` starts in `DETECT_WAKEWORD`. It leaves `WAITING_CMD` for `DETECT_WAKEWORD` (`PRE_WAKE_VAD` if `vad_pre_wake_enabled`) on the first silence after `listen_timeout`. The wake word, a listen request on the bus and the activation of a skill start the timeout again. In `WAITING_CMD` the wake word is not detected: a wake word that the user says there is part of the follow-up. The end of an answer does not start the timeout again, because the listener cannot tell an answer from an announcement. After an answer that ends later than `listen_timeout`, the next command needs the wake word.
 
 ---
 
@@ -199,7 +202,7 @@ In `PRE_WAKE_VAD` state. Calls `vad.is_silence()`. On speech detected: transitio
 
 ### `DinkumVoiceLoop._detect_ww(chunk)` - `voice_loop.py:512`
 
-1. Appends chunk to both `hotword_chunks` and `stt_chunks`
+1. Appends chunk to both `hotword_chunks` and `stt_chunks`, and keeps the last `num_stt_rewind_chunks` of `stt_chunks`
 2. Calls `hotwords.update(chunk)` with state `LISTEN`
 3. Calls `hotwords.found()` → returns WW name or `None`
 4. On detection: calls `hotwords.verify()` with the accumulated wake-word audio, if any verifier plugin rejects it, the detection is discarded and the method returns `False`
@@ -254,7 +257,7 @@ Validates a language code against `config["lang"]` + `config["secondary_langs"]`
 
 ### `DinkumVoiceLoop._wait_cmd(chunk)` - `voice_loop.py:578`
 
-In `WAITING_CMD` state (continuous mode). Checks VAD. On speech: decrements `speech_seconds_left`, when exhausted → starts STT stream and transitions to `IN_COMMAND`. On silence: resets `speech_seconds_left`, checks for hotwords via `_detect_hot()`, feeds `transformers.feed_audio()`.
+In `WAITING_CMD` state (continuous and hybrid mode). Checks VAD. On speech: decrements `speech_seconds_left`, when exhausted → starts STT stream and transitions to `IN_COMMAND` (`BEFORE_COMMAND` in hybrid mode). On silence: returns to the wake word if `listen_timeout` has ended in hybrid mode, resets `speech_seconds_left`, checks for hotwords via `_detect_hot()`, feeds `transformers.feed_audio()`.
 
 ### `DinkumVoiceLoop._in_recording(chunk)` - `voice_loop.py:382`
 

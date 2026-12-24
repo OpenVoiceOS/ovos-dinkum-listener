@@ -163,6 +163,7 @@ class DinkumVoiceLoop(VoiceLoop):
     recording_mode_max_silence_seconds: float = 30.0
     state: ListeningState = ListeningState.DETECT_WAKEWORD
     listen_mode: ListeningMode = ListeningMode.WAKEWORD
+    listen_timeout: float = 45.0
     wake_callback: Optional[RecordCallback] = None
     text_callback: Optional[TextCallback] = None
     wakeup_callback: Optional[RecordCallback] = None
@@ -220,6 +221,7 @@ class DinkumVoiceLoop(VoiceLoop):
             self.listen_mode = ListeningMode.HYBRID
         else:
             self.listen_mode = ListeningMode.WAKEWORD
+        self.listen_timeout = listener_config.get("listen_timeout", 45)
 
         # choose initial state based on config
         if self.vad_pre_wake_enabled:
@@ -633,7 +635,10 @@ class DinkumVoiceLoop(VoiceLoop):
         """
         self.hotwords.state = HotwordState.LISTEN
         self.hotword_chunks.append(chunk)
-        self.stt_chunks.append(chunk)
+        stt_chunks = self.stt_chunks  # a listen request can replace the buffer
+        stt_chunks.append(chunk)
+        while len(stt_chunks) > self.num_stt_rewind_chunks:
+            stt_chunks.popleft()
         self.hotwords.update(chunk)
 
         ww = self.hotwords.found()
@@ -686,8 +691,9 @@ class DinkumVoiceLoop(VoiceLoop):
 
     def _wait_cmd(self, chunk: bytes):
         """
-        Handle audio chunks while in continuous listening mode, before VAD has
-        detected any speech.
+        Handle audio chunks while in continuous or hybrid listening mode, before
+        VAD has detected any speech. In hybrid mode the wake word is needed again
+        `listen_timeout` seconds after the last interaction.
         @param chunk: bytes of audio captured
         """
         # Recording voice command, but user has not spoken yet
@@ -697,12 +703,12 @@ class DinkumVoiceLoop(VoiceLoop):
             self.speech_seconds_left -= self.mic.seconds_per_chunk
             if self.speech_seconds_left <= 0:
                 # Voice command has started, so start looking for the end.
+                self.stt.stream_start()
+                if self.fallback_stt is not None:
+                    self.fallback_stt.stream_start()
                 if self.listen_mode == ListeningMode.CONTINUOUS:
                     prev_audio = len(self.stt_chunks) * self.mic.seconds_per_chunk
                     LOG.debug(f"waiting for speech: {prev_audio}")
-                    self.stt.stream_start()
-                    if self.fallback_stt is not None:
-                        self.fallback_stt.stream_start()
                     self.state = ListeningState.IN_COMMAND
                 else:
                     self.state = ListeningState.BEFORE_COMMAND
@@ -712,12 +718,25 @@ class DinkumVoiceLoop(VoiceLoop):
             self.speech_seconds_left = self.speech_seconds
             # check hotwords
             hot = self._detect_hot(chunk)
+            if (
+                self.listen_mode == ListeningMode.HYBRID
+                and time.time() - self.last_ww > self.listen_timeout
+            ):
+                LOG.info("no follow-up command, the wake word is needed again")
+                self.state = (
+                    ListeningState.PRE_WAKE_VAD
+                    if self.vad_pre_wake_enabled
+                    else ListeningState.DETECT_WAKEWORD
+                )
+                LOG.debug(f"STATE: {self.state}")
 
         if not hot:
             self.transformers.feed_audio(chunk)
+            self.stt_chunks.append(chunk)
             if self.listen_mode == ListeningMode.CONTINUOUS:
                 self.stt_audio_bytes += chunk
-                self.stt_chunks.append(chunk)
+            elif self.state == ListeningState.BEFORE_COMMAND:
+                self.stt_audio_bytes = b"".join(self.stt_chunks)
 
     def _confirmation_sound(self, chunk: bytes):
         self._chunk_info.is_listen_sound = True
@@ -747,9 +766,10 @@ class DinkumVoiceLoop(VoiceLoop):
         self.transformers.feed_audio(chunk)
 
         self.stt_audio_bytes += chunk
-        self.stt_chunks.append(chunk)
-        while self.stt_chunks:
-            stt_chunk = self.stt_chunks.popleft()
+        stt_chunks = self.stt_chunks  # a listen request can replace the buffer
+        stt_chunks.append(chunk)
+        while stt_chunks:
+            stt_chunk = stt_chunks.popleft()
             self.stt.stream_data(stt_chunk)
             if self.fallback_stt is not None:
                 self.fallback_stt.stream_data(stt_chunk)
@@ -799,9 +819,10 @@ class DinkumVoiceLoop(VoiceLoop):
 
         # Recording voice command until user stops speaking
         self.stt_audio_bytes += chunk
-        self.stt_chunks.append(chunk)
-        while self.stt_chunks:
-            stt_chunk = self.stt_chunks.popleft()
+        stt_chunks = self.stt_chunks  # a listen request can replace the buffer
+        stt_chunks.append(chunk)
+        while stt_chunks:
+            stt_chunk = stt_chunks.popleft()
 
             self.stt.stream_data(stt_chunk)
             if self.fallback_stt is not None:
@@ -994,6 +1015,12 @@ class DinkumVoiceLoop(VoiceLoop):
 
         # Clear any buffered STT chunks
         self.stt_chunks.clear()
+        if self.listen_mode == ListeningMode.HYBRID:
+            # A follow-up is found after `speech_seconds` of speech: keep them all
+            speech_chunks = int(self.speech_seconds / self.mic.seconds_per_chunk) + 1
+            self.stt_chunks = deque(
+                maxlen=self.num_stt_rewind_chunks + speech_chunks + 1
+            )
 
         # Reset wakeword detector state, if available
         self.hotwords.reset()
