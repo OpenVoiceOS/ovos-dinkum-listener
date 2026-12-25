@@ -92,8 +92,12 @@ The listener waits for `speech_begin` seconds of speech, then records until sile
 Each such piece of speech goes to STT, a television included.
 An empty result sends no `recognizer_loop:speech.recognition.unknown`.
 
-Limit: a command in this mode sends `record.ended` with
-[no `record.started` before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299).
+Limits:
+
+- A command in this mode sends `ovos.listener.record.ended` with
+  [no `ovos.listener.record.started` before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299).
+- With `listener.continuous_listen`, the listener can end a later command as soon as it starts.
+  That command then loses its start.
 
 ## Hybrid mode
 
@@ -103,6 +107,8 @@ Limits:
 
 - The listener does not read `listener.listen_timeout`. The wait for a follow-up has no time limit.
 - A follow-up loses the first `speech_begin` seconds of speech.
+- A follow-up sends `ovos.listener.record.ended` with
+  [no `ovos.listener.record.started` before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299).
 - With a streaming STT plugin that keeps the default methods of the plugin manager, the first follow-up stops the listener with an error.
 
 ## Recording mode
@@ -115,6 +121,8 @@ Recording mode saves audio to a file with no STT.
 
 Silence for `recording_mode_max_silence_seconds` also ends the recording.
 The [file goes to the `recordings` directory](recordings.md).
+
+Limit: when no voice command comes between two recordings, the second file also holds the audio of the first.
 
 ## Mute
 
