@@ -96,7 +96,8 @@ Limits:
 
 - A command in this mode sends `ovos.listener.record.ended` with
   [no `ovos.listener.record.started` before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299).
-- With `listener.continuous_listen`, the listener can end a later command as soon as it starts.
+- With `listener.continuous_listen`, the listener can
+  [end a later command as soon as it starts](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/300).
   That command then loses its start.
 
 ## Hybrid mode
@@ -107,6 +108,8 @@ Limits:
 
 - The listener does not read `listener.listen_timeout`. The wait for a follow-up has no time limit.
 - A follow-up loses the first `speech_begin` seconds of speech.
+- With `listener.remove_silence` and a non-streaming STT plugin, a short follow-up can
+  [go to STT together with the audio of the command before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/295).
 - A follow-up sends `ovos.listener.record.ended` with
   [no `ovos.listener.record.started` before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299).
 - With a streaming STT plugin that keeps the default methods of the plugin manager, the first follow-up stops the listener with an error.
@@ -122,7 +125,8 @@ Recording mode saves audio to a file with no STT.
 Silence for `recording_mode_max_silence_seconds` also ends the recording.
 The [file goes to the `recordings` directory](recordings.md).
 
-Limit: when no voice command comes between two recordings, the second file also holds the audio of the first.
+Limit: when no voice command comes between two recordings,
+the [second file also holds the audio of the first](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/301).
 
 ## Mute
 

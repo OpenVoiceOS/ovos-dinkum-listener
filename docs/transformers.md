@@ -41,9 +41,9 @@ The entry point group is `opm.transformer.audio`.
 
 | Method of the plugin | Audio |
 | :--- | :--- |
-| `feed_audio_chunk` | Audio that is not command speech and holds no detection |
+| `feed_audio_chunk` | Audio with no detection, from outside a command, and the first `speech_begin` seconds of speech of a command |
 | `feed_hotword_chunk` | The chunk with a hotword detection |
-| `feed_speech_chunk` | Audio of the command or of recording mode |
+| `feed_speech_chunk` | The rest of the command, or the audio of recording mode |
 | `feed_speech_utterance` | The whole command, after it ends |
 | `transform` | The result of `feed_speech_utterance` |
 
