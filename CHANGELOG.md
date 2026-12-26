@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.4a3](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.11.4a3) (2026-12-26)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.11.4a2...0.11.4a3)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#302](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/302) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.11.4a2](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.11.4a2) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.11.4a1...0.11.4a2)
@@ -330,10 +338,6 @@
 ## [0.4.2a1](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.4.2a1) (2025-06-12)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-dinkum-listener/compare/0.4.1...0.4.2a1)
-
-**Merged pull requests:**
-
-- fix: ensure minimum extra plugins version [\#179](https://github.com/OpenVoiceOS/ovos-dinkum-listener/pull/179) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.4.1](https://github.com/OpenVoiceOS/ovos-dinkum-listener/tree/0.4.1) (2025-06-08)
 
