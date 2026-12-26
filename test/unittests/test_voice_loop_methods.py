@@ -211,6 +211,24 @@ class TestConfirmationSound(unittest.TestCase):
 class TestBeforeCmd(unittest.TestCase):
     """Tests for DinkumVoiceLoop._before_cmd()."""
 
+    def test_wake_word_counts_queued_silence_after_speech(self):
+        """The wake word path can leave unclassified audio after speech starts."""
+        from ovos_dinkum_listener.voice_loop import ListeningState
+
+        loop = _make_loop(silence_seconds=0.7, timeout_seconds=10)
+        loop.state = ListeningState.BEFORE_COMMAND
+        loop.reset_speech_timer()
+        loop.vad.is_silence.side_effect = lambda c: c == SILENT_CHUNK
+        loop.stt_chunks.append(SPEECH_CHUNK)
+        loop._before_cmd(SILENT_CHUNK)
+        self.assertEqual(loop.state, ListeningState.IN_COMMAND)
+
+        # One queued and two new chunks of silence cross the 0.7 s threshold.
+        loop._in_cmd(SILENT_CHUNK)
+        self.assertEqual(loop.state, ListeningState.IN_COMMAND)
+        loop._in_cmd(SILENT_CHUNK)
+        self.assertEqual(loop.state, ListeningState.AFTER_COMMAND)
+
     def test_timeout_moves_to_after_cmd(self):
         """When timeout expires, state → AFTER_COMMAND."""
         from ovos_dinkum_listener.voice_loop.voice_loop import ListeningState
@@ -857,6 +875,51 @@ class TestVadRemoveSilence(unittest.TestCase):
 
 class TestWaitCmd(unittest.TestCase):
     """Tests for DinkumVoiceLoop._wait_cmd()."""
+
+    @patch("ovos_dinkum_listener.voice_loop.voice_loop.Configuration")
+    def test_continuous_commands_ignore_silence_before_speech(self, config):
+        """Each command needs its own trailing silence, even with a long rewind."""
+        config.return_value = {"listener": {"continuous_listen": True}}
+        # At 256 ms per chunk, two chunks start speech and three end it.
+        silence = b"\x00\x00"
+        trailing = [silence] * 3
+        first = [b"aa"] * 3 + trailing
+        for gap in (1, 3):
+            with self.subTest(silent_chunks_before_speech=gap):
+                loop = _make_loop(
+                    speech_seconds=0.3,
+                    silence_seconds=0.7,
+                    timeout_seconds=10,
+                    vad_pre_wake_enabled=False,
+                    fallback_stt=Mock(),
+                )
+                loop.vad.is_silence.side_effect = lambda c: c == silence
+                loop.transformers.transform.side_effect = lambda audio: (audio, {})
+                second = [silence] * gap + [b"bb"] * 2 + trailing
+                # AFTER_COMMAND consumes one extra chunk per transcription.
+                chunks = iter(first + [silence] + second + [silence])
+
+                def read_chunk():
+                    chunk = next(chunks, None)
+                    if chunk is None:
+                        loop.stop()
+                    return chunk
+
+                loop.mic.read_chunk.side_effect = read_chunk
+                streams = []
+                loop.stt.stream_start.side_effect = lambda: streams.append([])
+                loop.stt.stream_data.side_effect = lambda c: streams[-1].append(c)
+
+                loop.start()
+                loop.run()
+
+                self.assertEqual(streams, [first, second])
+                self.assertEqual(loop.stt.transcribe.call_count, 2)
+                self.assertEqual(loop.vad.is_silence.call_count, len(first + second))
+                self.assertEqual(
+                    loop.fallback_stt.stream_data.call_args_list,
+                    loop.stt.stream_data.call_args_list,
+                )
 
     def test_speech_decrements_timer_and_moves_to_in_cmd_continuous(self):
         """Enough speech in CONTINUOUS mode → IN_COMMAND state."""

@@ -700,6 +700,8 @@ class DinkumVoiceLoop(VoiceLoop):
                 if self.listen_mode == ListeningMode.CONTINUOUS:
                     prev_audio = len(self.stt_chunks) * self.mic.seconds_per_chunk
                     LOG.debug(f"waiting for speech: {prev_audio}")
+                    self.reset_speech_timer()
+                    self.silence_seconds_left = self.silence_seconds
                     self.stt.stream_start()
                     if self.fallback_stt is not None:
                         self.fallback_stt.stream_start()
@@ -718,6 +720,10 @@ class DinkumVoiceLoop(VoiceLoop):
             if self.listen_mode == ListeningMode.CONTINUOUS:
                 self.stt_audio_bytes += chunk
                 self.stt_chunks.append(chunk)
+                if self.state == ListeningState.IN_COMMAND:
+                    # VAD already saw these chunks while waiting for speech.
+                    # Keep the rewind for STT without counting leading silence.
+                    self._stream_command_chunks(check_silence=False)
 
     def _confirmation_sound(self, chunk: bytes):
         self._chunk_info.is_listen_sound = True
@@ -800,6 +806,10 @@ class DinkumVoiceLoop(VoiceLoop):
         # Recording voice command until user stops speaking
         self.stt_audio_bytes += chunk
         self.stt_chunks.append(chunk)
+        self._stream_command_chunks(check_silence=True)
+
+    def _stream_command_chunks(self, *, check_silence: bool):
+        """Stream queued audio, applying the recording timeout even to rewind."""
         while self.stt_chunks:
             stt_chunk = self.stt_chunks.popleft()
 
@@ -813,6 +823,9 @@ class DinkumVoiceLoop(VoiceLoop):
                 self.state = ListeningState.AFTER_COMMAND
                 LOG.debug(f"STATE: {self.state}")
                 break
+
+            if not check_silence:
+                continue
 
             # Wait for enough silence before considering the command to be
             # ended.

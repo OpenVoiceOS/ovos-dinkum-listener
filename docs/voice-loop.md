@@ -88,17 +88,14 @@ Limits:
 
 ## Continuous mode
 
-The listener waits for `speech_begin` seconds of speech, then records until silence.
+The listener waits for `speech_begin` seconds of speech, then records until
+`silence_end` seconds of silence or the recording timeout.
+The listener sends buffered audio to STT, but silence before speech does not end the command.
 Each such piece of speech goes to STT, a television included.
 An empty result sends no `recognizer_loop:speech.recognition.unknown`.
 
-Limits:
-
-- A command in this mode sends `ovos.listener.record.ended` with
-  [no `ovos.listener.record.started` before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299).
-- With `listener.continuous_listen`, the listener can
-  [end a later command as soon as it starts](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/300).
-  That command then loses its start.
+Limit: a command in this mode sends `ovos.listener.record.ended` with
+[no `ovos.listener.record.started` before it](https://github.com/OpenVoiceOS/ovos-dinkum-listener/issues/299).
 
 ## Hybrid mode
 
