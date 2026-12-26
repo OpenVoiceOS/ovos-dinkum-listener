@@ -1,116 +1,90 @@
-# OpenVoiceOS Dinkum Listener 
+# OpenVoiceOS Dinkum Listener
 
-Documentation can be found in [the technical manual](https://openvoiceos.github.io/ovos-technical-manual/speech_service/)
+<!-- agent-hint
+covers: what the listener does, install, start, a minimal configuration, the page list
+source: pyproject.toml, ovos_dinkum_listener/__main__.py, ovos_dinkum_listener/service.py
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/index.md
+-->
+
+`ovos-dinkum-listener` is the voice input service of [OpenVoiceOS](https://openvoiceos.com).
+It reads audio from the microphone and waits for a wake word.
+Then it records the command, sends the audio to a Speech-to-Text (STT) plugin and puts the text on the message bus.
 
 ## Install
 
-`pip install ovos-dinkum-listener[extras]` to install this package and the default plugins.
+```bash
+uv pip install --prerelease=allow "ovos-dinkum-listener[extras,linux]"
+```
 
-Without `extras` you will also need to manually install, and possibly configure STT, WW, and VAD modules as described below.
+These pages describe prerelease versions, so the command allows prereleases.
 
+| Extra | Packages |
+| :--- | :--- |
+| `extras` | `ovos-stt-plugin-server`, `ovos-vad-plugin-silero`, `ovos-microphone-plugin-sounddevice`, `ovos-ww-plugin-vosk`, `ovos_ww_plugin_precise_onnx`, `ovos-ww-plugin-wakeforge` |
+| `linux` | `ovos-microphone-plugin-alsa` |
+
+The `linux` extra needs `pyalsaaudio`, which PyPI ships as source code only.
+Install a C compiler and the ALSA development files first.
+On other systems, use only `extras`.
+The default configuration then falls back to the `sounddevice` microphone plugin.
+
+Without extras, install one STT plugin, one VAD plugin, one microphone plugin and one wake word plugin yourself.
+
+## Start
+
+Run the message bus of OpenVoiceOS first. Then start the listener in the same environment:
+
+```bash
+ovos-dinkum-listener
+```
+
+The command takes no options. It waits until it can connect to the message bus.
+The log shows `Service ready` when the listener is ready.
 
 ## Configuration
 
-you can set the Wakeword, VAD, STT and Microphone plugins
+The listener reads `mycroft.conf` through [ovos-config](https://github.com/OpenVoiceOS/ovos-config).
+The default configuration of ovos-config names a plugin for each part. This example shows the main sections:
 
-eg, to run under MacOS you should use https://github.com/OpenVoiceOS/ovos-microphone-plugin-sounddevice
-
-non exhaustive list of config options
-```
-{
-  "stt": {
-    "module": "ovos-stt-plugin-server",
-    "fallback_module": "",
-    "ovos-stt-plugin-server": {"url": "https://stt.openvoiceos.com/stt"}
-  },
-  "listener": {
-    // NOTE, multiple hotwords are supported, these fields define the main wake_word,
-    // this is equivalent to setting "active": true in the "hotwords" section
-    // see "hotwords" section at https://github.com/OpenVoiceOS/ovos-config/blob/dev/ovos_config/mycroft.conf
-    "wake_word": "hey_mycroft",
-    "stand_up_word": "wake_up",
-    "microphone": {
-      "module": "ovos-microphone-plugin-alsa"
-    },
-    // If enabled will only check for wakeword if VAD also detected speech
-    // this should reduce false activations
-    "vad_pre_wake_enabled": true,
-    // Voice Activity Detection is used to determine when users are speaking
-    VAD": {
-     // recommended plugin: "ovos-vad-plugin-silero"
-     "module": "ovos-vad-plugin-silero",
-     "ovos-vad-plugin-silero": {"threshold": 0.2},
-     "ovos-vad-plugin-webrtcvad": {"vad_mode": 3}
-    },
-    // Seconds of speech before voice command has begun
-    "speech_begin": 0.1,
-    // Seconds of silence before a voice command has finished
-    "silence_end": 0.5,
-    // Settings used by microphone to set recording timeout with and without speech detected
-    "recording_timeout": 10.0,
-    // Settings used by microphone to set recording timeout without speech detected.
-    "recording_timeout_with_silence": 3.0,
-    // max time allowed without user speaking before exiting RECORDING mode
-    "recording_mode_max_silence_seconds": 30.0,
-    // Setting to remove all silence/noise from start and end of recorded speech (only non-streaming)
-    "remove_silence": true,
-    // continuous listen is an experimental setting, it removes the need for
-    // wake words and uses VAD only, a streaming STT is strongly recommended
-    // NOTE: depending on hardware this may cause mycroft to hear its own TTS responses as questions
-    "continuous_listen": false,
-
-    // hybrid listen is an experimental setting,
-    // it will not require a wake word for X seconds after a user interaction
-    // this means you dont need to say "hey mycroft" for follow up questions
-    "hybrid_listen": false,
-    // number of seconds to wait for an interaction before requiring wake word again
-    "listen_timeout": 45
-  }
-}
-```
-
-## Tips and tricks
-
-### Saving Transcriptions
-
-You can enable saving of recordings to file, this should be your first step to diagnose problems, is the audio inteligible? is it being cropped? too noisy? low volume?
-
-> set `"save_utterances": true` in your [listener config](https://github.com/OpenVoiceOS/ovos-config/blob/V0.0.13a19/ovos_config/mycroft.conf#L436), recordings will be saved to `~/.local/share/mycroft/listener/utterances`
-
-If the recorded audio looks good to you, maybe you need to use a different STT plugin, maybe the one you are using does not like your microphone, or just isn't very good for your language
-
-### Wrong Transcriptions
-
-If you consistently get specific words or utterances transcribed wrong, you can remedy around this to some extent by using the [ovos-utterance-corrections-plugin](https://github.com/OpenVoiceOS/ovos-utterance-corrections-plugin)
-
-> You can define replacements at word level `~/.local/share/mycroft/word_corrections.json`
-
-for example whisper STT often gets artist names wrong, this allows you to correct them
 ```json
 {
-    "Jimmy Hendricks": "Jimi Hendrix",
-    "Eric Klapptern": "Eric Clapton",
-    "Eric Klappton": "Eric Clapton"
+  "listener": {
+    "wake_word": "hey_mycroft",
+    "microphone": {"module": "ovos-microphone-plugin-alsa"},
+    "VAD": {"module": "ovos-vad-plugin-silero"}
+  },
+  "stt": {"module": "ovos-stt-plugin-server"}
 }
 ```
 
-### Silence Removal
+The default STT plugin sends the audio of each command to a public server when you set no server address.
+To use your own server, see [STT, VAD and microphone plugins](docs/plugins.md).
 
-By default OVOS applies VAD (Voice Activity Detection) to crop silence from the audio sent to STT, this helps in performance and in accuracy (reduces hallucinations in plugins like FasterWhisper)
+## Documentation
 
-Depending on your microphone/VAD plugin, this might be removing too much audio
+The [documentation index](docs/index.md) gives the reading order.
 
-> set `"remove_silence": false` in your [listener config](https://github.com/OpenVoiceOS/ovos-config/blob/V0.0.13a19/ovos_config/mycroft.conf#L452), this will send the full audio recording to STT
-
-### Listen Sound
-
-does your listen sound contain speech? some users replace the "ding" sound with words such as "yes?"
-
-In this case the listen sound will be sent to STT and might negatively affect the transcription
-
-> set `"instant_listen": false` in your [listener config](https://github.com/OpenVoiceOS/ovos-config/blob/V0.0.13a19/ovos_config/mycroft.conf#L519), this will drop the listen sound audio from the STT audio buffer. You will need to wait for the listen sound to finish before speaking your command in this case
-
+| Page | What you get there |
+| :--- | :--- |
+| [Configuration](docs/configuration.md) | Each key that the listener reads, with its default |
+| [Wake words and hotwords](docs/hotwords.md) | Hotword entries, verifier plugins, sounds |
+| [Voice loop](docs/voice-loop.md) | Listening modes, states, sleep, recording |
+| [STT, VAD and microphone plugins](docs/plugins.md) | Plugin selection and fallbacks |
+| [Audio transformers](docs/transformers.md) | Plugins that change the audio before STT |
+| [Service and bus messages](docs/service.md) | Each message that the listener handles and sends |
+| [Saved and uploaded audio](docs/recordings.md) | Audio files on disk and opt-in uploads |
+| [Troubleshooting](docs/troubleshooting.md) | Causes and fixes for common problems |
+| [False activations](docs/false-activations.md) | A script that measures recall and false activations |
+| [OVOS technical manual: speech service](https://openvoiceos.github.io/beta-technical-manual/speech-service/) | The listener as a part of OpenVoiceOS |
 
 ## Credits
 
-Voice Loop state machine implementation by [@Synesthesiam](https://github.com/synesthesiam) for [mycroft-dinkum](https://github.com/MycroftAI/mycroft-dinkum)
+[Synesthesiam](https://github.com/synesthesiam) wrote the voice loop state machine for
+[mycroft-dinkum](https://github.com/MycroftAI/mycroft-dinkum).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
+The file `ovos_dinkum_listener/transformers.py` carries a BSD-3 notice of Neongecko.com Inc.
