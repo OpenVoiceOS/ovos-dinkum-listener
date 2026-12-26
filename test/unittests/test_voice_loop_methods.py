@@ -3,7 +3,7 @@
 import time
 import unittest
 from collections import deque
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 
 CHUNK_SIZE = 4096
@@ -920,6 +920,27 @@ class TestWaitCmd(unittest.TestCase):
                     loop.fallback_stt.stream_data.call_args_list,
                     loop.stt.stream_data.call_args_list,
                 )
+
+    def test_continuous_recording_timeout_during_rewind(self):
+        """The recording timeout still applies before STT reaches speech."""
+        from ovos_dinkum_listener.voice_loop import ListeningMode, ListeningState
+
+        loop = _make_loop(
+            listen_mode=ListeningMode.CONTINUOUS,
+            state=ListeningState.WAITING_CMD,
+            speech_seconds=0.3,
+            silence_seconds=0.7,
+            timeout_seconds=2 * SECONDS_PER_CHUNK,
+            fallback_stt=Mock(),
+        )
+        loop.vad.is_silence.side_effect = lambda c: c == SILENT_CHUNK
+        for chunk in [SILENT_CHUNK] * 3 + [SPEECH_CHUNK] * 2:
+            loop._wait_cmd(chunk)
+
+        self.assertEqual(loop.state, ListeningState.AFTER_COMMAND)
+        expected = [call(SILENT_CHUNK)] * 2
+        for engine in (loop.stt, loop.fallback_stt):
+            self.assertEqual(engine.stream_data.call_args_list, expected)
 
     def test_speech_decrements_timer_and_moves_to_in_cmd_continuous(self):
         """Enough speech in CONTINUOUS mode → IN_COMMAND state."""
