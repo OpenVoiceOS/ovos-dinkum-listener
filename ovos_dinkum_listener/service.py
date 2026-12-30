@@ -18,7 +18,7 @@ from enum import Enum
 from hashlib import md5
 from os.path import dirname
 from pathlib import Path
-from threading import Thread, RLock, Event
+from threading import Thread, RLock, Lock, Event
 from typing import List, Tuple, Optional, Union
 
 import time
@@ -180,6 +180,7 @@ class OVOSDinkumVoiceService(Thread):
         self._shutdown_event = Event()
         self._stopping = False
         self._tmp_muted = None
+        self._mute_lock = Lock()
         self.status.set_alive()
         self.config = Configuration()
         self._applied_config_hash = self._config_hash()
@@ -924,18 +925,27 @@ class OVOSDinkumVoiceService(Thread):
     # mic bus api
     def _handle_mute(self, message: Message):
         """Mute the microphone."""
-        self.voice_loop.is_muted = True
-        LOG.info(f"Microphone muted: {self.voice_loop.is_muted}")
+        with self._mute_lock:
+            self._tmp_muted = None
+            self.voice_loop.is_muted = True
+            muted = self.voice_loop.is_muted
+        LOG.info(f"Microphone muted: {muted}")
 
     def _handle_unmute(self, message: Message):
         """Unmute the microphone."""
-        self.voice_loop.is_muted = False
-        LOG.info(f"Microphone muted: {self.voice_loop.is_muted}")
+        with self._mute_lock:
+            self._tmp_muted = None
+            self.voice_loop.is_muted = False
+            muted = self.voice_loop.is_muted
+        LOG.info(f"Microphone muted: {muted}")
 
     def _handle_mute_toggle(self, message: Message):
         """Toggle the microphone mute state."""
-        self.voice_loop.is_muted = not self.voice_loop.is_muted
-        LOG.info(f"Microphone muted: {self.voice_loop.is_muted}")
+        with self._mute_lock:
+            self._tmp_muted = None
+            self.voice_loop.is_muted = not self.voice_loop.is_muted
+            muted = self.voice_loop.is_muted
+        LOG.info(f"Microphone muted: {muted}")
 
     def _handle_listen(self, message: Message):
         if not self._validate_message_context(message) or not self.voice_loop.running:
@@ -986,17 +996,23 @@ class OVOSDinkumVoiceService(Thread):
         Remember the mute state we had before muting, so a user who had
         manually muted the mic stays muted once playback ends (rather than
         being silently unmuted)."""
-        if self.config.get("listener").get("mute_during_output"):
-            self._tmp_muted = self.voice_loop.is_muted
-            self.voice_loop.is_muted = True
-        LOG.debug(f"Microphone muted: {self.voice_loop.is_muted}")
+        with self._mute_lock:
+            listener = self.config.get("listener") or {}
+            if listener.get("mute_during_output"):
+                if self._tmp_muted is None:
+                    self._tmp_muted = self.voice_loop.is_muted
+                self.voice_loop.is_muted = True
+            muted = self.voice_loop.is_muted
+        LOG.debug(f"Microphone muted: {muted}")
 
     def _handle_audio_end(self, message: Message):
         """Audio output ended: restore the pre-playback mute state."""
-        if self.config.get("listener").get("mute_during_output"):
-            self.voice_loop.is_muted = self._tmp_muted or False  # restore
-            self._tmp_muted = None
-        LOG.debug(f"Microphone muted: {self.voice_loop.is_muted}")
+        with self._mute_lock:
+            if self._tmp_muted is not None:
+                self.voice_loop.is_muted = self._tmp_muted
+                self._tmp_muted = None
+            muted = self.voice_loop.is_muted
+        LOG.debug(f"Microphone muted: {muted}")
 
     # state events
     def _handle_change_state(self, message: Message):

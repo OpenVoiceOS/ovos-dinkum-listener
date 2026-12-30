@@ -324,11 +324,13 @@ class TestServiceMessageHandlers(_ServiceTestBase):
         self.assertFalse(self.service.voice_loop.is_muted)
 
     def test_handle_audio_end_unmutes(self):
-        """_handle_audio_end unmutes loop when mute_during_output is enabled."""
-        self.service.voice_loop.is_muted = True
+        """_handle_audio_end restores unmuted state after _handle_audio_start."""
+        self.service.voice_loop.is_muted = False
+        self.service._tmp_muted = None
         self.service.config = {"listener": {"mute_during_output": True}}
-        msg = Message("mycroft.audio.ended")
-        self.service._handle_audio_end(msg)
+        self.service._handle_audio_start(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        self.assertTrue(self.service.voice_loop.is_muted)
+        self.service._handle_audio_end(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
         self.assertFalse(self.service.voice_loop.is_muted)
 
     def test_handle_change_state_sleeping(self):
