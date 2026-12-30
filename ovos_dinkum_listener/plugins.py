@@ -138,8 +138,8 @@ def load_stt_module(config: Dict[str, Any] = None) -> StreamingSTT:
     stt_config.setdefault("lang", default_lang)
     if stt_config["lang"] != default_lang:
         LOG.warning(
-            f"STT lang ({stt_config['lang']} differs from global "
-            f"({Configuration.get('lang')}"
+            f"STT lang ({stt_config['lang']}) differs from global "
+            f"({Configuration().get('lang')})"
         )
     plug = OVOSSTTFactory.create(stt_config)
     if not isinstance(plug, StreamingSTT):
@@ -164,8 +164,8 @@ def load_fallback_stt(cfg: Dict[str, Any] = None) -> Optional[StreamingSTT]:
         config.setdefault("lang", default_lang)
         if config["lang"] != default_lang:
             LOG.warning(
-                f"Fallback STT lang ({config['lang']} differs from "
-                f"global ({Configuration.get('lang')}"
+                f"Fallback STT lang ({config['lang']}) differs from "
+                f"global ({Configuration().get('lang')})"
             )
         plug = OVOSSTTFactory.create({"module": fbm, fbm: config})
         if not isinstance(plug, StreamingSTT):
