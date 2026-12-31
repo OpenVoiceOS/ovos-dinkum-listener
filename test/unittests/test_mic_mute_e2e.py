@@ -17,6 +17,7 @@ Why this matters (the bug these tests pin down):
    nothing is recording.
 """
 import unittest
+from threading import Lock
 from unittest.mock import Mock
 
 from ovos_utils.messagebus import FakeBus
@@ -44,6 +45,7 @@ def _make_service(mute_during_output=True):
     svc.bus = FakeBus()
     svc.voice_loop = _FakeVoiceLoop()
     svc._tmp_muted = None
+    svc._mute_lock = Lock()
     svc.config = {
         "listener": {"mute_during_output": mute_during_output},
         "sounds": {"end_listening": "snd/end_listening.mp3"},
@@ -104,6 +106,100 @@ class TestMuteDuringOutput(unittest.TestCase):
         self.assertTrue(svc.voice_loop.is_muted)
         svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
         self.assertTrue(svc.voice_loop.is_muted)
+
+    def test_audio_end_without_start_does_not_unmute_user_muted_mic(self):
+        """Issue #298: an output.ended without output.started must not unmute."""
+        svc = _make_service(mute_during_output=True)
+        svc.bus.emit(Message("mycroft.mic.mute"))
+        self.assertTrue(svc.voice_loop.is_muted)
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertTrue(svc.voice_loop.is_muted)
+
+    def test_audio_end_without_start_leaves_unmuted_mic_unmuted(self):
+        svc = _make_service(mute_during_output=True)
+        self.assertFalse(svc.voice_loop.is_muted)
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertFalse(svc.voice_loop.is_muted)
+
+    def test_repeated_audio_start_restores_initial_unmuted_state(self):
+        """Two output.started messages before output.ended must not stick muted."""
+        svc = _make_service(mute_during_output=True)
+        self.assertFalse(svc.voice_loop.is_muted)
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        self.assertTrue(svc.voice_loop.is_muted)
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertFalse(svc.voice_loop.is_muted)
+
+    def test_repeated_audio_start_and_end_preserves_subsequent_user_mute(self):
+        svc = _make_service(mute_during_output=True)
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertFalse(svc.voice_loop.is_muted)
+
+        svc.bus.emit(Message("mycroft.mic.mute"))
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertTrue(svc.voice_loop.is_muted)
+
+    def test_user_mute_during_output_persists_after_audio_end(self):
+        """If the user explicitly mutes during output, audio_end must not unmute."""
+        svc = _make_service(mute_during_output=True)
+        self.assertFalse(svc.voice_loop.is_muted)
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        self.assertTrue(svc.voice_loop.is_muted)
+        svc.bus.emit(Message("mycroft.mic.mute"))
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertTrue(svc.voice_loop.is_muted)
+
+    def test_user_unmute_during_output_persists_after_audio_end(self):
+        """If the user explicitly unmutes during output, audio_end must not re-mute."""
+        svc = _make_service(mute_during_output=True)
+        svc.bus.emit(Message("mycroft.mic.mute"))
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        svc.bus.emit(Message("mycroft.mic.unmute"))
+        self.assertFalse(svc.voice_loop.is_muted)
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertFalse(svc.voice_loop.is_muted)
+
+    def test_user_mute_toggle_during_output_persists_after_audio_end(self):
+        """Toggling mute during output takes ownership from temporary mute."""
+        svc = _make_service(mute_during_output=True)
+        svc.bus.emit(Message("mycroft.mic.mute"))
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        svc.bus.emit(Message("mycroft.mic.mute.toggle"))
+        self.assertFalse(svc.voice_loop.is_muted)
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertFalse(svc.voice_loop.is_muted)
+
+    def test_disabling_mute_during_output_mid_playback_still_restores(self):
+        """Turning mute_during_output off mid-playback must not leave mic muted."""
+        svc = _make_service(mute_during_output=True)
+        self.assertFalse(svc.voice_loop.is_muted)
+
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        self.assertTrue(svc.voice_loop.is_muted)
+
+        svc.config["listener"]["mute_during_output"] = False
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertFalse(svc.voice_loop.is_muted)
+        self.assertIsNone(svc._tmp_muted)
+
+    def test_none_listener_config_does_not_crash(self):
+        """Explicitly null listener config section must be handled safely."""
+        svc = _make_service(mute_during_output=True)
+        svc.config["listener"] = None
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_STARTED))
+        self.assertFalse(svc.voice_loop.is_muted)
+        svc.bus.emit(Message(SpecMessage.AUDIO_OUTPUT_ENDED))
+        self.assertFalse(svc.voice_loop.is_muted)
 
 
 class TestStopRouting(unittest.TestCase):
