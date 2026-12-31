@@ -267,6 +267,34 @@ class TestPlugins(unittest.TestCase):
         # TODO
 
 
+class TestPluginsConfigLangWarning(unittest.TestCase):
+    """Regression tests: lang mismatch warning must not call Configuration.get on the class."""
+
+    @patch("ovos_plugin_manager.stt.OVOSSTTFactory.create")
+    def test_load_stt_module_different_lang_does_not_crash(self, create):
+        from ovos_dinkum_listener.plugins import load_stt_module
+
+        create.return_value = MockStreamingSTT()
+        fake_cfg = {"lang": "en-us"}
+        with patch("ovos_dinkum_listener.plugins.Configuration", side_effect=lambda: fake_cfg) as mock_cls:
+            mock_cls.get = dict.get  # mimic real unbound Configuration.get descriptor
+            stt = load_stt_module({"module": "test_module", "lang": "de-de"})
+        self.assertIsInstance(stt, StreamingSTT)
+
+    @patch("ovos_plugin_manager.stt.OVOSSTTFactory.create")
+    def test_load_fallback_stt_different_lang_does_not_crash(self, create):
+        from ovos_dinkum_listener.plugins import load_fallback_stt
+
+        create.return_value = MockStreamingSTT()
+        fake_cfg = {"lang": "en-us"}
+        with patch("ovos_dinkum_listener.plugins.Configuration", side_effect=lambda: fake_cfg) as mock_cls:
+            mock_cls.get = dict.get  # mimic real unbound Configuration.get descriptor
+            stt = load_fallback_stt(
+                {"fallback_module": "fb_mod", "fb_mod": {"lang": "fr-fr"}}
+            )
+        self.assertIsInstance(stt, StreamingSTT)
+
+
 if __name__ == "__main__":
     unittest.main()
 
