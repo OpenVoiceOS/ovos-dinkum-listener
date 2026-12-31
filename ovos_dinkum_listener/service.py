@@ -511,7 +511,8 @@ class OVOSDinkumVoiceService(Thread):
         Internal method to shut down any running services. Called after
         `self.voice_loop` is stopped
         """
-        if not self._load_lock.acquire(timeout=30):
+        acquired = self._load_lock.acquire(timeout=30)
+        if not acquired:
             LOG.warning("Lock not acquired after 30 seconds; shutting down anyways")
         try:
             if hasattr(self.stt, "shutdown"):
@@ -531,8 +532,10 @@ class OVOSDinkumVoiceService(Thread):
             self.bus.close()
         except Exception as e:
             LOG.exception(f"Shutdown failed with: {e}")
-        self._shutdown_event.set()
-        self._load_lock.release()
+        finally:
+            self._shutdown_event.set()
+            if acquired:
+                self._load_lock.release()
 
     def _connect_to_bus(self):
         """Connects to the websocket message bus"""

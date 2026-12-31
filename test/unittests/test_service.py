@@ -545,6 +545,26 @@ class TestDinkumVoiceService(unittest.TestCase):
         self.service.hotwords.shutdown = real_shutdown_hotwords
         self.service.hotwords.load_hotword_engines = real_create_hotwords
 
+    def test_shutdown_does_not_release_unacquired_lock_on_timeout(self):
+        fake_lock = Mock()
+        fake_lock.acquire.return_value = False
+        orig_lock = self.service._load_lock
+        orig_event = self.service._shutdown_event
+        orig_bus = self.service.bus
+        self.service._load_lock = fake_lock
+        self.service._shutdown_event = Event()
+        self.service.bus = Mock()
+        self.service.disable_hotword_reload = True
+        try:
+            self.service._shutdown()
+            self.assertTrue(self.service._shutdown_event.is_set())
+            fake_lock.acquire.assert_called_once_with(timeout=30)
+            fake_lock.release.assert_not_called()
+        finally:
+            self.service._load_lock = orig_lock
+            self.service._shutdown_event = orig_event
+            self.service.bus = orig_bus
+
 
 if __name__ == "__main__":
     unittest.main()
